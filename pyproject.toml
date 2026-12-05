@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workbench"
+dynamic = ["version"]
+description = "Local PDF, image, media, QR and security tools. Nothing leaves your PC."
+requires-python = ">=3.10"
+dependencies = [
+    "PySide6-Essentials>=6.6",
+    "pymupdf>=1.24",
+    "pikepdf>=8",
+    "pillow>=10",
+    "imageio-ffmpeg>=0.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "maturin>=1.5", "pyinstaller>=6"]
+
+[project.gui-scripts]
+workbench = "workbench.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "workbench.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["workbench*"]
+
+[tool.setuptools.package-data]
+"workbench.ui" = ["assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

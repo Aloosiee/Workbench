@@ -1,0 +1,29 @@
+[package]
+name = "wb_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "wb_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.27", features = ["extension-module", "abi3-py310"] }
+rayon = "1.10"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif", "ico", "rayon"] }
+webp = "0.3"
+oxipng = { version = "9", default-features = false, features = ["parallel"] }
+kamadak-exif = "0.6"
+md-5 = "0.10"
+sha1 = "0.10"
+sha2 = "0.10"
+blake3 = "1.5"
+hex = "0.4"
+rand = "0.9"
+qrcode = { version = "0.14", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
