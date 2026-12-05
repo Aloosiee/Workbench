@@ -42,8 +42,8 @@ Version 0.1.0 has no Updates page, so install 0.2.0 over it once by running its 
 ## Releasing a new version
 
 1. Bump `__version__` in `workbench/__init__.py` and the default `VERSION` in `installer.nsi`, and add a section to `CHANGELOG.md`. `tests/test_updater.py` fails if these disagree.
-2. Commit, then tag and push: `git tag v0.3.0` and `git push origin main v0.3.0`.
-3. The Release workflow (`.github/workflows/release.yml`) runs on a Windows machine: it builds the Rust core, runs the tests, packages the app, runs `--self-test` on the packaged exe, builds the installer and publishes a GitHub release with the installer attached and the changelog section as notes. Installed copies pick it up from there.
+2. Commit and push to `main`.
+3. The Release workflow (`.github/workflows/release.yml`) runs on a Windows machine on every push to `main`: it builds the Rust core, runs the tests, packages the app, runs `--self-test` on the packaged exe and builds the installer. If no release exists yet for the version in `workbench/__init__.py`, it creates the `v<version>` tag and a GitHub release with the installer attached and the changelog section as notes. Installed copies pick it up from there. Pushes that don't change the version only build and test.
 
 ## Build from source on Windows
 

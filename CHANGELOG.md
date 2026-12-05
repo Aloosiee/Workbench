@@ -6,7 +6,7 @@
 - Workbench checks for updates at startup, at most every six hours. When a new version exists, the sidebar shows "Update available". You can turn the startup check off on the Updates page.
 - After an update, the sidebar shows the version you moved to.
 - The installer remembers whether you wanted a desktop shortcut, so updates don't add one back after you delete it.
-- Releases are built on a Windows machine by GitHub Actions: tests, packaging, a self-test of the packaged app, then the installer.
+- Releases are built on a Windows machine by GitHub Actions: tests, packaging, a self-test of the packaged app, then the installer. A push to main that carries a new version publishes the release.
 
 ## 0.1.0 (2026-12-05)
 
