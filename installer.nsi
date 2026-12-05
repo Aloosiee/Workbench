@@ -1,4 +1,8 @@
-Target amd64-unicode
+!if /FileExists "${NSISDIR}/Stubs/lzma_solid-amd64-unicode"
+  Target amd64-unicode
+!else
+  Unicode true
+!endif
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 
