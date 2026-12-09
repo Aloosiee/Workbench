@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 (2026-12-08)
+
+- Stronger PDF compression, especially for scanned books such as Internet Archive downloads, which store each page as a black-and-white text layer plus color layers. A 43.6 MB, 888-page textbook that used to stop at about 35 MB now reaches about 19 MB, and 25 MB with the text still sharp. The searchable OCR text is kept.
+- Black-and-white images, including the text layer of scanned books, can be re-encoded as CCITT Group 4 at a lower resolution. This only happens at the strongest settings and only when the result is smaller than the original.
+- The color layer that sits behind scanned text is downsampled three times further than other images. A darkening step before downsampling keeps the text as dark as before.
+- JPEG 2000 output, and an automatic mode that keeps whichever of JPEG and JPEG 2000 is smaller.
+- Five stronger steps at the bottom of the target size range.
+- JPEG and JPEG 2000 images are decoded at reduced size where possible, in parallel.
+- Size estimates now measure how much each kind of image actually shrinks, including images that end up unchanged, so they are accurate on files that are already well compressed.
+- A target size is now a hard limit: if the first attempt comes out even slightly over, Workbench tries again with stronger settings.
+- Advanced view: JPEG 2000 and "smallest of JPEG and JPEG 2000" for color and grayscale images, CCITT Group 4 for black-and-white images, and a switch for the scanned-book color layer.
+
 ## 0.3.1 (2026-12-08)
 
 - Fixed: on large PDFs the target size slider stayed hidden and the Compress button stayed greyed out until Workbench had finished estimating sizes, which could take minutes. The slider, a size box and the button now work as soon as a PDF is added, and the estimate fills in when it's ready. Clicking Compress before then works too.

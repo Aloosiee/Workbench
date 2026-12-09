@@ -18,8 +18,8 @@ from ..registry import PDF
 from ..ui.widgets import FileList, OutputChooser, Results, RunBox, Slider, ToolFrame, human_size, label, panel, repolish, section
 
 DOWNSAMPLE = [("Off", "off"), ("Bicubic downsampling to", "bicubic"), ("Average downsampling to", "average"), ("Subsampling to", "subsample")]
-COMPRESSION = [("JPEG", "jpeg"), ("ZIP (lossless)", "zip"), ("Keep original", "keep")]
-MONO_COMPRESSION = [("Keep original", "keep"), ("ZIP (lossless)", "zip")]
+COMPRESSION = [("JPEG", "jpeg"), ("JPEG 2000", "jpx"), ("Smallest of JPEG and JPEG 2000", "auto"), ("ZIP (lossless)", "zip"), ("Keep original", "keep")]
+MONO_COMPRESSION = [("Keep original", "keep"), ("CCITT Group 4", "g4"), ("ZIP (lossless)", "zip")]
 SLIDER_STEPS = 1000
 
 
@@ -80,7 +80,7 @@ class ImageGroup(QFrame):
         self.ppi.setEnabled(on)
         self.above.setEnabled(on)
         if self.quality:
-            jpeg = self.comp.currentData() == "jpeg"
+            jpeg = self.comp.currentData() in ("jpeg", "jpx", "auto")
             self.quality.setVisible(jpeg)
             self.qlabel.setVisible(jpeg)
 
@@ -107,6 +107,7 @@ class ImageGroup(QFrame):
 
 
 OPTION_BOXES = [
+    ("text_layers", "Scanned books: shrink the color layer behind text 3× more"),
     ("compress_streams", "Compress text and line art"),
     ("subset_fonts", "Subset embedded fonts"),
     ("grayscale", "Convert color images to grayscale"),
@@ -252,7 +253,7 @@ class CompressPage(ToolFrame):
             c.toggled.connect(self._custom)
             self.boxes[key] = c
             v.addWidget(c)
-        v.addWidget(label("Images are only replaced when the new version is smaller. Downsampling uses the size each image is shown at on the page.", "help", wrap=True))
+        v.addWidget(label("Images are only replaced when the new version is smaller. Downsampling uses the size each image is shown at on the page. Black-and-white images include the text layer of scanned books, so Group 4 at 200 ppi or more keeps text sharp.", "help", wrap=True))
         self.load_settings(S.preset("Ebook (150 ppi)"))
         return w
 

@@ -107,7 +107,7 @@ def test_estimate_after_analysis_and_slider_drag(app, tmp_path):
     assert page.box.text() != before
     est = page.t_estimate.text()
     assert "Expected about" in est
-    type_into(page.box, "0.01")
+    type_into(page.box, "0.001")
     assert "can't get that small" in page.t_estimate.text() and page.runbox.btn.isEnabled()
     type_into(page.box, "9999")
     assert "not smaller" in page.t_estimate.text() and page.runbox.btn.isEnabled()

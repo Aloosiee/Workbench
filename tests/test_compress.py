@@ -64,7 +64,9 @@ def test_scan_finds_images_and_ppi(tmp_path):
 
 def test_ladder_and_presets():
     assert len(S.LEVELS) == len(S.LADDER)
-    assert S.level_params(0)[0] is None and S.level_params(1) == (72, 79, 35)
+    assert S.level_params(0)[0] is None and S.level_params(1)[0] == 36
+    assert S.level_settings(1)["mono"]["compression"] == "g4" and S.level_settings(0)["mono"]["compression"] == "keep"
+    assert "text at 150 ppi" in S.describe(1)
     assert S.preset("Lossless (no image changes)")["color"]["compression"] == "keep"
     assert "ppi" in S.describe(0.5) and "full resolution" in S.describe(0)
 
@@ -78,7 +80,7 @@ def test_analysis_predicts_and_target_lands(tmp_path):
     target = a["size"] * 0.35
     [out] = C.compress([p], tmp_path / "out", Ctx(), mode="target", target_mb=target / 1048576, analysis=a)
     got = os.path.getsize(out)
-    assert got <= target * 1.03
+    assert got <= target
     assert got >= target * 0.3
     assert mean_diff(p, out) < 6
 
@@ -87,7 +89,7 @@ def test_target_percent_for_several_files(tmp_path):
     files = [make_scanned(tmp_path / f"s{i}.pdf", 2, color=bool(i)) for i in range(2)]
     outs = C.compress(files, tmp_path / "out", Ctx(), mode="target", target_pct=30)
     for f, o in zip(files, outs):
-        assert os.path.getsize(o) <= os.path.getsize(f) * 0.31
+        assert os.path.getsize(o) <= os.path.getsize(f) * 0.30
 
 
 def test_advanced_settings(tmp_path):
@@ -163,3 +165,41 @@ def test_worker_process_runs_cancels_and_reports(tmp_path):
     assert not list((tmp_path / "out2").glob("*.wbpart")) if (tmp_path / "out2").exists() else True
     res = run_isolated("workbench.engines.pdf:merge", ([str(tmp_path / "missing.pdf")], str(tmp_path)))
     assert res[0] == "failed"
+
+
+def make_mrc(path, pages=2):
+    doc = pymupdf.open()
+    for i in range(pages):
+        page = doc.new_page(width=612, height=792)
+        bg = Image.new("RGB", (816, 1056), (235, 232, 225))
+        b = io.BytesIO()
+        bg.save(b, "JPEG2000", quality_mode="dB", quality_layers=[40], no_jp2=True)
+        page.insert_image(page.rect, stream=b.getvalue())
+        text = Image.new("L", (2550, 3300), 0)
+        d = ImageDraw.Draw(text)
+        for y in range(200, 3100, 60):
+            d.text((200, y), "The impulse response h(t) of an LTI system " * 3, fill=255)
+        fg = Image.new("RGB", (2550, 3300), (30, 30, 35))
+        fg = Image.blend(fg, Image.effect_noise((2550, 3300), 25).convert("RGB"), 0.15)
+        fb = io.BytesIO()
+        fg.save(fb, "JPEG2000", quality_mode="dB", quality_layers=[38], no_jp2=True)
+        mb = io.BytesIO()
+        text.convert("1").save(mb, "PNG")
+        xref = page.insert_image(page.rect, stream=fb.getvalue(), mask=mb.getvalue())
+    doc.save(path)
+    return str(path)
+
+
+def test_scanned_book_layers(tmp_path):
+    p = make_mrc(tmp_path / "mrc.pdf")
+    with pymupdf.open(p) as d:
+        roles = sorted({(i["kind"], i["role"]) for i in C.scan(d)})
+    assert ("color", "fg") in roles and ("mono", "mask") in roles
+    [out] = C.compress([p], tmp_path / "out", Ctx(), mode="settings", settings=S.level_settings(0.9))
+    with pymupdf.open(out) as d:
+        imgs = C.scan(d)
+        assert any(i["filter"] == "/CCITTFaxDecode" for i in imgs)
+        fg = [i for i in imgs if i["role"] == "fg"][0]
+        assert fg["w"] < 400
+    assert os.path.getsize(out) < os.path.getsize(p) * 0.6
+    assert mean_diff(p, out) < 4

@@ -107,6 +107,7 @@ To add a tool, write a function `fn(files, out_dir, ctx, **options) -> list[str]
 - Metadata removal keeps the EXIF orientation tag by default, so photos taken sideways still display upright. It strips everything else (camera, GPS, timestamps, XMP, IPTC, comments) and leaves the image data untouched.
 - Compress PDF never makes a file bigger. If the result would be larger, it keeps the original bytes and says so in the log.
 - Compress PDF's target size: Workbench scans where each image is drawn on the page (to get its real resolution), encodes a sample of images at each of 16 quality and resolution steps, and predicts the file size at each step. The slider runs from the smallest predicted size to the current size, and Workbench picks the highest-quality step that fits your target. If the result still comes out over, it tries once more one step smaller.
+- Scanned books often store each page as a 1-bit text mask (JBIG2 or CCITT) plus color layers (JPEG 2000). Workbench recognizes the color layer under a 1-bit mask as a text-color layer and downsamples it further, re-encodes masks as CCITT Group 4 only at the strongest steps, and never removes the invisible OCR text, so the result stays searchable.
 - PDF tools run in a separate worker process, because PyMuPDF holds Python's interpreter lock during long operations and would otherwise freeze the window.
 - Video compression uses x264 `veryfast` with CRF 23/28/32 for the three quality levels.
 - Not included yet: AVIF output, PDF to Word, PDF signing and form filling, OCR.

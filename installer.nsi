@@ -8,7 +8,7 @@ SetCompressorDictSize 64
 
 !define APP "Workbench"
 !ifndef VERSION
-  !define VERSION "0.3.1"
+  !define VERSION "0.4.0"
 !endif
 !define PUBLISHER "Aloosie"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
