@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject, QRunnable, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QPixmap, QShortcut, QTransform
 from PySide6.QtWidgets import QAbstractItemView, QFileDialog, QHBoxLayout, QListView, QListWidget, QListWidgetItem, QStackedLayout, QWidget
 
-from ..jobs import call, submit
+from ..jobs import submit
 from ..ui import theme
 from ..ui.widgets import SETTINGS, DropZone, ToolFrame, button, label, open_path, repolish
 
@@ -280,12 +280,13 @@ class OrganizePage(ToolFrame):
         self.save_btn.setEnabled(False)
         self.status.setText("Saving…")
 
-        def work(src, out, plan):
-            from ..engines import pdf
+        from ..jobs import Job
 
-            return pdf.organize(src, out, plan)
-
-        call(work, self.path, dest, self.plan(), on_done=self._saved, on_error=self._on_save_error)
+        job = Job("workbench.engines.pdf:organize_task", self.path, dest, self.plan())
+        job.signals.finished.connect(lambda outs, secs: self._saved(outs[0]))
+        job.signals.failed.connect(self._on_save_error)
+        self._save_job = job
+        submit(job)
 
     def _saved(self, out):
         self.save_btn.setEnabled(True)

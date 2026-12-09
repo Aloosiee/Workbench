@@ -89,7 +89,8 @@ core/                 Rust extension (wb_core)
   src/secrets.rs      passwords, EFF wordlist passphrases, random bytes (OS CSPRNG)
 workbench/
   registry.py         every tool: name, category, accepted files, options, engine function
-  engines/            Qt-free logic: pdf.py, media.py, images.py (wraps wb_core), color.py, redact.py
+  engines/            Qt-free logic: pdf.py, pdf_compress.py, media.py, images.py (wraps wb_core), color.py, redact.py
+  worker.py           runs PDF jobs in a child process with progress, log and cancel
   ui/                 theme, shared widgets, the generic tool page
   tools/              custom pages: Organize PDF, EXIF viewer, QR, password/hash/redact, color
   jobs.py             thread-pool jobs with progress, log and cancel
@@ -105,6 +106,8 @@ To add a tool, write a function `fn(files, out_dir, ctx, **options) -> list[str]
 
 - Metadata removal keeps the EXIF orientation tag by default, so photos taken sideways still display upright. It strips everything else (camera, GPS, timestamps, XMP, IPTC, comments) and leaves the image data untouched.
 - Compress PDF never makes a file bigger. If the result would be larger, it keeps the original bytes and says so in the log.
+- Compress PDF's target size: Workbench scans where each image is drawn on the page (to get its real resolution), encodes a sample of images at each of 16 quality and resolution steps, and predicts the file size at each step. The slider runs from the smallest predicted size to the current size, and Workbench picks the highest-quality step that fits your target. If the result still comes out over, it tries once more one step smaller.
+- PDF tools run in a separate worker process, because PyMuPDF holds Python's interpreter lock during long operations and would otherwise freeze the window.
 - Video compression uses x264 `veryfast` with CRF 23/28/32 for the three quality levels.
 - Not included yet: AVIF output, PDF to Word, PDF signing and form filling, OCR.
 - Wordlist: EFF Large Wordlist, CC BY 3.0 US, Electronic Frontier Foundation.

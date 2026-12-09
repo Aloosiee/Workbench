@@ -25,10 +25,28 @@ def _open(path, password=None):
     return doc
 
 
+def _write(doc, path, **opts):
+    part = str(path) + ".wbpart"
+    try:
+        doc.save(part, **opts)
+    except BaseException:
+        Path(part).unlink(missing_ok=True)
+        raise
+    os.replace(part, path)
+    return path
+
+
 def _save(doc, path, compact=True):
-    doc.save(path, garbage=4 if compact else 1, deflate=True, clean=compact, use_objstms=1 if compact else 0)
+    _write(doc, path, garbage=4 if compact else 1, deflate=True, clean=compact, use_objstms=1 if compact else 0)
     doc.close()
     return path
+
+
+def _image_count(doc):
+    seen = set()
+    for page in doc:
+        seen.update(img[0] for img in page.get_images(full=True))
+    return len(seen)
 
 
 def _rgb(hex_color):
@@ -77,38 +95,12 @@ def split(files, out_dir, ctx: Ctx, mode="ranges", ranges="", every=1):
     return results
 
 
-COMPRESS = {
-    "light": None,
-    "recommended": (200, 150, 75),
-    "extreme": (110, 96, 50),
-}
-
-
 def compress(files, out_dir, ctx: Ctx, level="recommended"):
-    results = []
-    for i, f in enumerate(files):
-        ctx.check()
-        before = os.path.getsize(f)
-        doc = _open(f)
-        params = COMPRESS.get(level)
-        if params:
-            thr, target, q = params
-            doc.rewrite_images(dpi_threshold=thr, dpi_target=target, quality=q)
-        doc.subset_fonts()
-        doc.scrub(metadata=False, xml_metadata=True, thumbnails=True, attached_files=False, embedded_files=False, javascript=False, reset_fields=False, reset_responses=False, redactions=False, remove_links=False, hidden_text=False)
-        out = unique_path(out_dir, f"{stem(f)}_compressed", ".pdf")
-        doc.save(out, garbage=4, deflate=True, deflate_images=True, deflate_fonts=True, clean=True, use_objstms=1)
-        doc.close()
-        after = os.path.getsize(out)
-        if after >= before:
-            with open(f, "rb") as a, open(out, "wb") as b:
-                b.write(a.read())
-            ctx.log(f"{Path(f).name}: already compact, kept original ({human_size(before)})")
-        else:
-            ctx.log(f"{Path(f).name}: {human_size(before)} → {human_size(after)} (−{100 - after * 100 // before}%)")
-        results.append(out)
-        ctx.progress(i + 1, len(files))
-    return results
+    from . import compress_settings as S
+    from .pdf_compress import compress as run
+
+    name = {"light": "Lossless (no image changes)", "recommended": "Ebook (150 ppi)", "extreme": "Screen (72 ppi, smallest)"}[level]
+    return run(files, out_dir, ctx, mode="settings", settings=S.preset(name))
 
 
 def rotate(files, out_dir, ctx: Ctx, angle=90, pages=""):
@@ -162,6 +154,10 @@ def organize(path, out_path, plan):
         pg.set_rotation((pg.rotation + extra_rot) % 360)
     src.close()
     return _save(out, out_path)
+
+
+def organize_task(path, out_path, plan, ctx: Ctx):
+    return [organize(path, out_path, [tuple(p) for p in plan])]
 
 
 def render_thumb(path, index, width=150):

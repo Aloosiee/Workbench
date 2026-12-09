@@ -150,7 +150,8 @@ def test_versions_in_sync():
     assert re.search(r'!define VERSION "([^"]+)"', nsi).group(1) == __version__
     from tools.release_notes import notes
 
-    assert "In-app updates" in notes(__version__)
+    assert len(notes(__version__)) > 20
+    assert "In-app updates" in notes("0.2.0")
 
 
 def test_updates_page(gh):

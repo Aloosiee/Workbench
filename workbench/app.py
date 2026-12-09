@@ -439,7 +439,16 @@ def self_test():
             assert r.returncode == 0, r.stderr[-200:]
             assert media.probe(str(t / "c.mp4"))["width"] == 64
 
+        def isolated():
+            from .worker import run_isolated
+
+            res = run_isolated("workbench.engines.pdf_compress:analyze", ([str(t / "a.pdf")], ""))
+            assert res[0] == "done", res
+            res = run_isolated("workbench.engines.pdf:merge", ([str(t / "a.pdf"), str(t / "b.pdf")], str(t)))
+            assert res[0] == "done" and pdf.page_count(res[1][0]) == 2, res
+
         check("PDF merge, protect, unlock", pdfs)
+        check("Worker process for PDF jobs", isolated)
         check("Rust image pipeline, QR, metadata, hashing", imgs)
         check("ffmpeg encode and probe", ff)
 
@@ -467,6 +476,9 @@ def check_update_cli():
 
 
 def main():
+    import multiprocessing
+
+    multiprocessing.freeze_support()
     if "--self-test" in sys.argv:
         return self_test()
     if "--check-update" in sys.argv:

@@ -3,9 +3,10 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
@@ -599,6 +600,10 @@ class RunBox(QWidget):
         v.addWidget(self.bar)
         v.addWidget(self.status)
         self.running = False
+        self.started = 0.0
+        self.clock = QTimer(self)
+        self.clock.setInterval(1000)
+        self.clock.timeout.connect(self._tick)
 
     def _click(self):
         (self.cancel if self.running else self.run).emit()
@@ -617,6 +622,13 @@ class RunBox(QWidget):
         self.bar.setRange(0, 0)
         self.bar.show()
         self.say("Working…", "muted")
+        self.started = time.monotonic()
+        self.clock.start()
+
+    def _tick(self):
+        if self.running and not self.status.text().startswith("Cancelling"):
+            m, s = divmod(int(time.monotonic() - self.started), 60)
+            self.say(f"Working…  {m}:{s:02d}", "muted")
 
     def progress(self, done, total):
         if total > 0:
@@ -624,6 +636,7 @@ class RunBox(QWidget):
             self.bar.setValue(int(done * 1000 / total))
 
     def stop(self):
+        self.clock.stop()
         self.running = False
         self.btn.setText(self.action)
         self.btn.setProperty("primary", True)

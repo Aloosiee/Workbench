@@ -10,10 +10,19 @@ class Cancelled(Exception):
 
 
 class Ctx:
-    def __init__(self, on_progress=None, on_log=None):
+    def __init__(self, on_progress=None, on_log=None, cancel_flag=None):
         self._on_progress = on_progress
         self._on_log = on_log
-        self.cancelled = False
+        self._flag = cancel_flag
+        self._cancelled = False
+
+    @property
+    def cancelled(self):
+        return self._cancelled or bool(self._flag and self._flag())
+
+    @cancelled.setter
+    def cancelled(self, value):
+        self._cancelled = bool(value)
 
     def progress(self, done, total):
         if self._on_progress:

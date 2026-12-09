@@ -37,10 +37,7 @@ TOOLS = [
              Opt("ranges", "Ranges", "text", "", placeholder="1-3, 4-6, 7-", show_if=("mode", ["ranges", "extract"])),
              Opt("every", "Pages per file", "int", 1, min=1, max=10000, show_if=("mode", ["every"])),
          ]), keywords="separate break"),
-    Tool("pdf-compress", "Compress PDF", "PDF", "Shrink PDFs by downsampling images.",
-         Spec(P("compress"), PDF, "Compress PDF", [
-             Opt("level", "Level", "choice", "recommended", choices=[("Recommended: 150 dpi images, good quality", "recommended"), ("Light: lossless clean-up only", "light"), ("Extreme: 96 dpi images, smallest file", "extreme")]),
-         ]), keywords="reduce size smaller optimize"),
+    Tool("pdf-compress", "Compress PDF", "PDF", "Pick a target size, or tune every image setting.", page="workbench.tools.compress_tool:CompressPage", keywords="reduce size smaller optimize shrink mb"),
     Tool("pdf-organize", "Organize PDF", "PDF", "Drag pages to reorder, rotate or delete them.", page="workbench.tools.pdf_tools:OrganizePage", keywords="sort rearrange pages thumbnails visual"),
     Tool("pdf-rotate", "Rotate PDF", "PDF", "Rotate all pages or a selection.",
          Spec(P("rotate"), PDF, "Rotate pages", [
