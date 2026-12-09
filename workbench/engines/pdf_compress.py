@@ -55,6 +55,25 @@ def _key(doc, xref, k):
     return v if t != "null" else None
 
 
+def _match_rects(items, rects):
+    out = {}
+    rects = sorted(rects, key=lambda r: -(r[2] - r[0]) * (r[3] - r[1]))
+    if len(items) == 1:
+        if rects:
+            out[items[0][0]] = rects[0]
+        return out
+    free = list(rects)
+    for xref, w, h in sorted(items, key=lambda i: -i[1] * i[2]):
+        if not free:
+            break
+        a = w / h if h else 1
+        best = min(free, key=lambda r: min(abs(math.log(max(a, 1e-6) / max((r[2] - r[0]) / max(r[3] - r[1], 1e-6), 1e-6))),
+                                           abs(math.log(max(1 / a, 1e-6) / max((r[2] - r[0]) / max(r[3] - r[1], 1e-6), 1e-6)))))
+        out[xref] = best
+        free.remove(best)
+    return out
+
+
 def scan(doc, ctx: Ctx = None, progress_share=1.0):
     ppi = {}
     n = doc.page_count
@@ -62,20 +81,20 @@ def scan(doc, ctx: Ctx = None, progress_share=1.0):
         if ctx:
             ctx.check()
         try:
-            infos = page.get_image_info(xrefs=True)
+            items = {}
+            for it in page.get_images(full=True):
+                if it[0] > 0 and it[2] and it[3]:
+                    items[it[0]] = (it[0], it[2], it[3])
+            if items:
+                rects = [r for kind, r in page.get_bboxlog() if kind in ("fill-image", "fill-imagemask") and r[2] - r[0] > 0.5 and r[3] - r[1] > 0.5]
+                for x, r in _match_rects(list(items.values()), rects).items():
+                    _, w, h = items[x]
+                    area_in = (r[2] - r[0]) * (r[3] - r[1]) / (72 * 72)
+                    p = math.sqrt(w * h / area_in) if area_in > 0 else None
+                    if p:
+                        ppi[x] = min(ppi.get(x, p), p)
         except Exception:
-            infos = []
-        for info in infos:
-            x = info.get("xref") or 0
-            if x <= 0:
-                continue
-            a, b, c, d = info["transform"][:4]
-            w_pt, h_pt = math.hypot(a, b), math.hypot(c, d)
-            pw, ph = info.get("width") or 0, info.get("height") or 0
-            if w_pt < 0.5 or h_pt < 0.5 or not pw or not ph:
-                continue
-            p = min(pw / (w_pt / 72), ph / (h_pt / 72))
-            ppi[x] = min(ppi.get(x, p), p)
+            pass
         if ctx and (i % 5 == 0 or i == n - 1):
             ctx.progress(int((i + 1) * 1000 * progress_share / n), 1000)
 
@@ -98,7 +117,8 @@ def scan(doc, ctx: Ctx = None, progress_share=1.0):
             w = int(_key(doc, x, "Width") or 0)
             h = int(_key(doc, x, "Height") or 0)
             bpc = int(_key(doc, x, "BitsPerComponent") or 8)
-            stored = len(doc.xref_stream_raw(x) or b"")
+            lt, lv = doc.xref_get_key(x, "Length")
+            stored = int(lv) if lt == "int" else len(doc.xref_stream_raw(x) or b"")
         except Exception:
             continue
         is_mask = (_key(doc, x, "ImageMask") or "") == "true"
@@ -274,12 +294,41 @@ def compress_file(path, out_path, settings, ctx: Ctx = None, base=0.0, share=1.0
         doc.close()
 
 
+TILE = 512
+TILE_SPOTS = [(x, y) for y in (0.04, 0.5, 0.96) for x in (0.04, 0.5, 0.96)]
+_overheads = {}
+
+
+def _overhead(kind, opts):
+    key = (kind, opts.get("compression"), opts.get("quality"))
+    if key not in _overheads:
+        mode = "L" if kind == "gray" else "RGB"
+        _overheads[key] = len(_encode(Image.new(mode, (8, 8), 255 if mode == "L" else (255, 255, 255)), kind, opts, 1.0)[0])
+    return _overheads[key]
+
+
+def _estimate(im, kind, opts, scale):
+    w, h = im.size
+    out_px = w * h * scale * scale
+    if w * h <= 3_000_000:
+        return len(_encode(im, kind, opts, scale)[0]), out_px
+    src = min(max(16, int(math.ceil(TILE / scale))), w, h)
+    over = _overhead(kind, opts)
+    total_b = total_px = 0
+    for fx, fy in TILE_SPOTS:
+        x0, y0 = int(fx * (w - src)), int(fy * (h - src))
+        tile = im.crop((x0, y0, x0 + src, y0 + src))
+        total_b += max(len(_encode(tile, kind, opts, scale)[0]) - over, 0)
+        total_px += (src * scale) ** 2
+    return total_b / total_px * out_px + over, out_px
+
+
 def analyze(files, out_dir, ctx: Ctx):
     path = files[0]
     doc = _open(path)
     try:
         size = os.path.getsize(path)
-        images = scan(doc, ctx, 0.4)
+        images = scan(doc, ctx, 0.3)
         work = [i for i in images if not i["skip"] and i["kind"] in ("color", "gray")]
         image_bytes = sum(i["bytes"] for i in images)
         curves = {}
@@ -301,18 +350,15 @@ def analyze(files, out_dir, ctx: Ctx):
                     for t in LEVELS:
                         st = level_settings(t)[img["kind"]]
                         scale = _target_scale(img, st)
-                        futs.append((t, scale, pool.submit(_encode, im, img["kind"], st, scale)))
-                    for t, scale, f in futs:
-                        data = f.result()[0]
-                        out_px = img["w"] * img["h"] * scale * scale
+                        futs.append((t, pool.submit(_estimate, im, img["kind"], st, scale)))
+                    for t, f in futs:
+                        b, out_px = f.result()
                         a = acc.setdefault(img["kind"], {}).setdefault(t, [0, 0.0])
-                        a[0] += len(data)
+                        a[0] += b
                         a[1] += out_px
-                    ctx.progress(400 + int(600 * (si + 1) / len(samples)), 1000)
+                    ctx.progress(300 + int(700 * (si + 1) / len(samples)), 1000)
             for kind, by_t in acc.items():
-                curves[kind] = {t: (b / px if px else 0.0) for t, (b, px) in by_t.items()}
-            for kind in list(curves):
-                curves[kind] = {t: curves[kind][t] for t in LEVELS if t in curves[kind]}
+                curves[kind] = {t: (by_t[t][0] / by_t[t][1] if by_t[t][1] else 0.0) for t in LEVELS if t in by_t}
         ctx.progress(1000, 1000)
         a = {"path": path, "size": size, "pages": doc.page_count, "images": images, "image_bytes": image_bytes, "curves": curves}
         a["curve"] = curve(a)

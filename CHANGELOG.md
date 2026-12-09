@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 (2026-12-08)
+
+- Fixed: on large PDFs the target size slider stayed hidden and the Compress button stayed greyed out until Workbench had finished estimating sizes, which could take minutes. The slider, a size box and the button now work as soon as a PDF is added, and the estimate fills in when it's ready. Clicking Compress before then works too.
+- The size box takes a number in MB typed directly, with either a dot or a comma as the decimal separator (the old box rejected "2.5" on French-language Windows). The slider and box stay in sync, and the line under them says what size to expect, or why a value won't work.
+- The Compress button lights up whenever a PDF is added and the size is valid, and the line under it says what's missing when it isn't.
+- Size estimates are about five times faster: image positions are read without decoding the images, and sample images are measured on tiles instead of whole pages. A 590 MB, 150-page scan now takes about 20 seconds on a 2-core machine instead of 90.
+
 ## 0.3.0 (2026-12-08)
 
 - Fixed: compressing a large PDF froze the window until Windows marked Workbench as not responding. The PDF library holds Python's interpreter lock for the whole job, so PDF tools now run in a separate worker process. The window stays responsive, the timer keeps counting, and Cancel stops the job within about a second without leaving half-written files.

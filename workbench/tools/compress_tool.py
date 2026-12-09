@@ -4,9 +4,11 @@ import math
 import os
 
 from PySide6.QtCore import Qt
+from PySide6.QtCore import QRegularExpression
+from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QScrollArea, QSlider, QSpinBox,
+    QCheckBox, QComboBox, QFrame, QLineEdit, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QScrollArea, QSlider, QSpinBox,
     QTabBar, QVBoxLayout, QWidget,
 )
 
@@ -123,6 +125,8 @@ class CompressPage(ToolFrame):
         self.gen = 0
         self.job = None
         self.loading = False
+        self.touched = False
+        self.lo = self.hi = 1.0
 
         row = QHBoxLayout()
         row.setSpacing(18)
@@ -184,13 +188,8 @@ class CompressPage(ToolFrame):
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 8, 0, 6)
         v.setSpacing(8)
-        self.t_status = label("Add a PDF to see how small it can get.", "muted", wrap=True)
-        self.t_bar = QProgressBar()
-        self.t_bar.setTextVisible(False)
-        self.t_bar.setRange(0, 1000)
-        self.t_bar.hide()
+        self.t_status = label("Add a PDF, then pick the size you want.", "muted", wrap=True)
         v.addWidget(self.t_status)
-        v.addWidget(self.t_bar)
         self.t_row = QWidget()
         r = QHBoxLayout(self.t_row)
         r.setContentsMargins(0, 0, 0, 0)
@@ -198,17 +197,29 @@ class CompressPage(ToolFrame):
         r.addWidget(QLabel("Target"))
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, SLIDER_STEPS)
+        self.slider.setSingleStep(5)
+        self.slider.setPageStep(50)
         self.slider.valueChanged.connect(self._slider_moved)
-        self.spin = QDoubleSpinBox()
-        self.spin.setKeyboardTracking(False)
-        self.spin.setFixedWidth(112)
-        self.spin.valueChanged.connect(self._spin_changed)
+        self.box = QLineEdit()
+        self.box.setFixedWidth(84)
+        self.box.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.box.setPlaceholderText("size")
+        self.box.setValidator(QRegularExpressionValidator(QRegularExpression(r"^\d{0,6}([.,]\d{0,3})?$"), self.box))
+        self.box.textEdited.connect(self._box_edited)
+        self.box.editingFinished.connect(self._box_finished)
+        self.unit = QLabel("MB")
         r.addWidget(self.slider, 1)
-        r.addWidget(self.spin)
+        r.addWidget(self.box)
+        r.addWidget(self.unit)
         v.addWidget(self.t_row)
         self.t_range = label("", "help")
+        self.t_bar = QProgressBar()
+        self.t_bar.setTextVisible(False)
+        self.t_bar.setRange(0, 1000)
+        self.t_bar.hide()
         self.t_estimate = label("", wrap=True)
         v.addWidget(self.t_range)
+        v.addWidget(self.t_bar)
         v.addWidget(self.t_estimate)
         self.t_row.hide()
         return w
@@ -271,55 +282,57 @@ class CompressPage(ToolFrame):
 
     def _tab_changed(self, i):
         if i == 1 and self.preset.currentText() in ("Ebook (150 ppi)", "From target size") and self.analysis and self._single():
-            self.preset.setCurrentText("From target size")
             self._load_from_target()
         self._update_run()
 
     def _load_from_target(self):
-        if self.analysis and self._single():
-            self.load_settings(S.level_settings(self._level_for(self._target_bytes())))
+        t = self._target_bytes()
+        if self.analysis and self._single() and t:
+            self.load_settings(S.level_settings(self._level_for(t)))
         self.preset.setCurrentText("From target size")
 
     def _single(self):
         return len(self.files.files()) == 1
 
+    def _percent(self):
+        return len(self.files.files()) > 1
+
     def _files_changed(self, files):
         self.gen += 1
         self.analysis = None
+        self.touched = False
         if self.analysis_job:
             self.analysis_job.cancel()
             self.analysis_job = None
         self.t_bar.hide()
-        self.t_row.hide()
-        self.t_range.setText("")
         self.t_estimate.setText("")
+        self.t_estimate.setProperty("role", None)
+        repolish(self.t_estimate)
+        self.t_range.setText("")
         if not files:
-            self.t_status.setText("Add a PDF to see how small it can get.")
+            self.t_row.hide()
+            self.t_status.setText("Add a PDF, then pick the size you want.")
         elif len(files) == 1:
+            size = os.path.getsize(files[0])
+            self.lo, self.hi = max(size * 0.01, 50 * 1024), max(size, 60 * 1024)
+            self.unit.setText("MB")
+            self.t_status.setText(f"{os.path.basename(files[0])} is {human_size(size)} now.")
+            self.t_row.show()
+            self._set_target(size * 0.5, touched=False)
             self._analyze(files[0])
         else:
-            self._percent_mode(len(files))
+            self.unit.setText("%")
+            self.t_status.setText(f"{len(files)} PDFs. Each one is aimed at this share of its own size. A file that can't get that small is made as small as its content allows.")
+            self.t_row.show()
+            self._set_percent(40)
+            self.t_range.setText("Percent of each file's current size, from 1 to 100")
         self._update_run()
-
-    def _percent_mode(self, n):
-        self.t_status.setText(f"{n} PDFs. Each one is aimed at the share of its own size you pick. A file that can't get that small is made as small as its content allows.")
-        self.spin.blockSignals(True)
-        self.slider.blockSignals(True)
-        self.spin.setDecimals(0)
-        self.spin.setRange(5, 100)
-        self.spin.setSuffix(" %")
-        self.spin.setValue(40)
-        self.slider.setValue(int(SLIDER_STEPS * (40 - 5) / 95))
-        self.spin.blockSignals(False)
-        self.slider.blockSignals(False)
-        self.t_row.show()
-        self.t_range.setText("Percent of each file's current size")
 
     def _analyze(self, path):
         gen = self.gen
-        self.t_status.setText(f"Checking {os.path.basename(path)}…")
         self.t_bar.setValue(0)
         self.t_bar.show()
+        self.t_estimate.setText("Working out how small this file can get. You can compress now or wait for the estimate.")
         job = Job("workbench.engines.pdf_compress:analyze", [path], "", isolate=True)
         job.signals.progress.connect(lambda d, t: gen == self.gen and t and self.t_bar.setValue(int(d * 1000 / t)))
         job.signals.finished.connect(lambda outs, secs: gen == self.gen and self._analyzed(outs[0]))
@@ -330,38 +343,30 @@ class CompressPage(ToolFrame):
     def _analysis_failed(self, msg):
         self.analysis_job = None
         self.t_bar.hide()
-        self.t_status.setText(msg)
-        self.t_status.setProperty("role", "error")
-        repolish(self.t_status)
+        self.t_estimate.setText(f"Couldn't estimate sizes: {msg}")
+        self.t_estimate.setProperty("role", "error")
+        repolish(self.t_estimate)
         self._update_run()
 
     def _analyzed(self, a):
         self.analysis_job = None
         self.analysis = a
         self.t_bar.hide()
-        self.t_status.setProperty("role", "muted")
-        repolish(self.t_status)
         size, floor = a["size"], a["curve"][-1][1]
         share = a["compressible"] / size if size else 0
         kind = "mostly scanned pages or photos" if share > 0.6 else ("a mix of text and images" if share > 0.15 else "mostly text and drawings")
-        self.t_status.setText(f"{a['pages']} pages, {kind}.")
-        if floor >= size * 0.9:
-            self.t_row.hide()
+        self.t_status.setText(f"{a['pages']} pages, {kind}. {human_size(size)} now.")
+        if floor < size * 0.9:
+            self.lo, self.hi = max(floor, 50 * 1024), max(size, 60 * 1024)
+            self.t_range.setText(f"From about {human_size(floor)} up to {human_size(size)}")
+            if not self.touched:
+                default = next((sz for t, sz in a["curve"] if t >= S.LEVELS[6]), floor)
+                self._set_target(default, touched=False)
+            elif self._target_bytes():
+                self._set_target(self._target_bytes(), touched=True)
+        else:
             self.t_range.setText("")
-            self.t_estimate.setText("There are no photos or scans here big enough to shrink, so the size slider can't do much. Compressing still cleans up the file without losing anything, which often saves 10 to 50%.")
-            self._update_run()
-            return
-        self.lo, self.hi = max(floor, 1024), size
-        self.spin.blockSignals(True)
-        self.spin.setSuffix(" MB")
-        mb_lo, mb_hi = self.lo / 1048576, self.hi / 1048576
-        self.spin.setDecimals(2 if mb_hi < 10 else 1)
-        self.spin.setRange(round(mb_lo, 2), round(mb_hi, 2))
-        self.spin.blockSignals(False)
-        self.t_range.setText(f"Now {human_size(size)}  ·  smallest about {human_size(floor)}")
-        default = next((sz for t, sz in a["curve"] if t >= S.LEVELS[6]), floor)
-        self._set_target(default)
-        self.t_row.show()
+        self._estimate()
         self._update_run()
 
     def _bytes_from_slider(self, v):
@@ -371,37 +376,68 @@ class CompressPage(ToolFrame):
         b = min(max(b, self.lo), self.hi)
         return int(round(SLIDER_STEPS * math.log(b / self.lo) / math.log(self.hi / self.lo))) if self.hi > self.lo else SLIDER_STEPS
 
-    def _set_target(self, b):
+    @staticmethod
+    def _fmt_mb(b):
+        mb = b / 1048576
+        return f"{mb:.3f}" if mb < 1 else f"{mb:.2f}" if mb < 10 else f"{mb:.1f}" if mb < 100 else f"{mb:.0f}"
+
+    def _set_target(self, b, touched):
+        self.touched = touched
         self.slider.blockSignals(True)
-        self.spin.blockSignals(True)
         self.slider.setValue(self._slider_from_bytes(b))
-        self.spin.setValue(b / 1048576)
         self.slider.blockSignals(False)
-        self.spin.blockSignals(False)
+        self.box.setText(self._fmt_mb(b))
         self._estimate()
+        self._update_run()
+
+    def _set_percent(self, pct):
+        self.slider.blockSignals(True)
+        self.slider.setValue(int(round(SLIDER_STEPS * (pct - 1) / 99)))
+        self.slider.blockSignals(False)
+        self.box.setText(f"{pct:g}")
+        self._estimate()
+        self._update_run()
 
     def _slider_moved(self, v):
-        if self.analysis and self._single():
-            self.spin.blockSignals(True)
-            self.spin.setValue(self._bytes_from_slider(v) / 1048576)
-            self.spin.blockSignals(False)
-            self._estimate()
+        self.touched = True
+        if self._percent():
+            self.box.setText(f"{round(1 + 99 * v / SLIDER_STEPS):g}")
         else:
-            self.spin.blockSignals(True)
-            self.spin.setValue(5 + 95 * v / SLIDER_STEPS)
-            self.spin.blockSignals(False)
+            self.box.setText(self._fmt_mb(self._bytes_from_slider(v)))
+        self._estimate()
+        self._update_run()
 
-    def _spin_changed(self, val):
-        self.slider.blockSignals(True)
-        if self.analysis and self._single():
-            self.slider.setValue(self._slider_from_bytes(val * 1048576))
-            self._estimate()
-        else:
-            self.slider.setValue(int(SLIDER_STEPS * (val - 5) / 95))
-        self.slider.blockSignals(False)
+    def _box_value(self):
+        text = self.box.text().strip().replace(",", ".")
+        try:
+            v = float(text)
+        except ValueError:
+            return None
+        return v if v > 0 else None
+
+    def _box_edited(self, _text):
+        self.touched = True
+        v = self._box_value()
+        if v is not None:
+            self.slider.blockSignals(True)
+            if self._percent():
+                self.slider.setValue(int(round(SLIDER_STEPS * (min(max(v, 1), 100) - 1) / 99)))
+            else:
+                self.slider.setValue(self._slider_from_bytes(v * 1048576))
+            self.slider.blockSignals(False)
+        self._estimate()
+        self._update_run()
+
+    def _box_finished(self):
+        v = self._box_value()
+        if v is not None and self._percent() and v > 100:
+            self._set_percent(100)
 
     def _target_bytes(self):
-        return self.spin.value() * 1048576
+        v = self._box_value()
+        if v is None or self._percent():
+            return None
+        return v * 1048576
 
     def _level_for(self, target):
         for t, size in self.analysis["curve"]:
@@ -409,39 +445,95 @@ class CompressPage(ToolFrame):
                 return t
         return 1.0
 
+    def _say_estimate(self, text, role=None):
+        self.t_estimate.setText(text)
+        self.t_estimate.setProperty("role", role)
+        repolish(self.t_estimate)
+
     def _estimate(self):
-        if not self.analysis:
+        files = self.files.files()
+        if not files:
             return
-        target = self._target_bytes()
+        v = self._box_value()
+        if self._percent():
+            if v is None:
+                self._say_estimate("Enter a percentage from 1 to 100.", "error")
+            elif v > 100:
+                self._say_estimate("A percentage can't be over 100.", "error")
+            else:
+                self._say_estimate(f"Each PDF will be aimed at about {v:g}% of its current size.")
+            return
+        if v is None:
+            self._say_estimate("Enter a size in MB, like 25 or 2.5.", "error")
+            return
+        target = v * 1048576
+        if self.analysis is None:
+            if self.analysis_job is not None:
+                self._say_estimate("Working out how small this file can get. You can compress now or wait for the estimate.")
+            return
+        a = self.analysis
+        floor = a["curve"][-1][1]
+        if floor >= a["size"] * 0.9:
+            self._say_estimate("There are no photos or scans big enough to shrink here, so Workbench will only clean the file up without losing anything. That often saves 10 to 50%.")
+            return
+        if target >= a["size"]:
+            self._say_estimate(f"That's not smaller than the file ({human_size(a['size'])}). Images will be left as they are and only lossless clean-up is applied.")
+            return
+        if target < floor:
+            self._say_estimate(f"This file can't get that small. The smallest is about {human_size(floor)}, so Workbench will aim for that.", "error")
+            return
         t = self._level_for(target)
-        expected = dict(self.analysis["curve"])[t]
-        if expected >= self.analysis["size"] * 0.97:
-            self.t_estimate.setText("At this size the images are left as they are. Only lossless clean-up is applied.")
+        expected = dict(a["curve"])[t]
+        if expected >= a["size"] * 0.97:
+            self._say_estimate("At this size the images are left as they are. Only lossless clean-up is applied.")
         else:
-            self.t_estimate.setText(f"Expected about {human_size(expected)}, with {S.describe(t)}.")
+            self._say_estimate(f"Expected about {human_size(expected)}, with {S.describe(t)}.")
+
+    def _validity(self):
+        files = self.files.files()
+        if not files:
+            return "Add a PDF first"
+        if self.tabs.currentIndex() == 0:
+            v = self._box_value()
+            if v is None:
+                return "Enter a percentage first" if self._percent() else "Enter a target size in MB first"
+            if self._percent() and v > 100:
+                return "The percentage must be between 1 and 100"
+        return ""
 
     def _update_run(self):
-        files = self.files.files()
-        busy = self.analysis_job is not None and self.tabs.currentIndex() == 0
-        why = "Add a PDF first" if not files else ("Checking the file…" if busy else "")
-        self.runbox.set_enabled(bool(files) and not busy, why)
+        if self.runbox.running:
+            return
+        why = self._validity()
+        self.runbox.set_enabled(not why, why)
+        if why:
+            self.runbox.say(why, "muted")
+            self._why = True
+        elif getattr(self, "_why", False):
+            self.runbox.say("")
+            self._why = False
 
     def start(self):
         files = self.files.files()
-        if self.runbox.running or not files or (self.analysis_job and self.tabs.currentIndex() == 0):
+        if self.runbox.running or self._validity():
             return
         out_dir = self.out.resolve(files)
         if self.tabs.currentIndex() == 1:
             kw = {"mode": "settings", "settings": self.settings()}
-        elif len(files) == 1 and self.analysis:
-            if not self.t_row.isVisible():
+        elif self._percent():
+            kw = {"mode": "target", "target_pct": min(self._box_value(), 100)}
+        else:
+            a = self.analysis
+            if a is not None and a["curve"][-1][1] >= a["size"] * 0.9:
                 kw = {"mode": "settings", "settings": S.preset("Lossless (no image changes)")}
             else:
-                kw = {"mode": "target", "target_mb": self.spin.value(), "analysis": self.analysis}
-        elif len(files) > 1:
-            kw = {"mode": "target", "target_pct": self.spin.value()}
-        else:
-            kw = {"mode": "settings", "settings": S.preset("Ebook (150 ppi)")}
+                kw = {"mode": "target", "target_mb": self._box_value(), "analysis": a}
+            if self.analysis_job is not None:
+                self.analysis_job.cancel()
+                self.analysis_job = None
+                self.t_bar.hide()
+                self.gen += 1
+        self._why = False
         self.results.clear()
         self.runbox.start()
         self.job = Job("workbench.engines.pdf_compress:compress", files, out_dir, **kw)
@@ -463,13 +555,16 @@ class CompressPage(ToolFrame):
         self.runbox.say(f"Done in {secs:.1f} s  ·  {len(outs)} file{'s' if len(outs) != 1 else ''} saved", "ok")
         self.results.set_outputs(outs)
         self.job = None
+        self._update_run()
 
     def _failed(self, msg):
         self.runbox.stop()
         self.runbox.say(msg, "error")
         self.job = None
+        self._update_run()
 
     def _cancelled(self):
         self.runbox.stop()
         self.runbox.say("Cancelled", "muted")
         self.job = None
+        self._update_run()
