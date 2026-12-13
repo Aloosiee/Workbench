@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeySequence, QPainte
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy, QSlider,
-    QSpinBox, QStackedLayout, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget, QToolButton,
+    QScrollArea, QSpinBox, QStackedLayout, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget, QToolButton,
 )
 
 from . import theme
@@ -62,13 +62,86 @@ def label(text="", role=None, wrap=False):
 
 
 def section(text):
-    return label(text.upper(), "section")
+    return label(text, "section")
 
 
 def panel():
     f = QFrame()
     f.setObjectName("Panel")
     return f
+
+
+def icon_label(name, size=20, role="text"):
+    from .icons import pixmap
+
+    l = QLabel()
+    l.setFixedSize(size, size)
+    l.setPixmap(pixmap(name, theme.T[role], size))
+    l.setProperty("icon", name)
+    l.setProperty("icon_role", role)
+    return l
+
+
+def refresh_icons(root):
+    from .icons import pixmap
+
+    for l in root.findChildren(QLabel):
+        name = l.property("icon")
+        if name:
+            l.setPixmap(pixmap(name, theme.T[l.property("icon_role") or "text"], l.width()))
+    for w in root.findChildren(QWidget):
+        hook = getattr(w, "theme_changed", None)
+        if callable(hook):
+            hook()
+
+
+def separator():
+    f = QFrame()
+    f.setObjectName("CardSep")
+    return f
+
+
+class Card(QFrame):
+    def __init__(self, icon=None, title="", subtitle="", parent=None):
+        super().__init__(parent)
+        self.setObjectName("Card")
+        self.outer = QVBoxLayout(self)
+        self.outer.setContentsMargins(0, 0, 0, 0)
+        self.outer.setSpacing(0)
+        self.head = QWidget()
+        self.head.setMinimumHeight(66)
+        h = QHBoxLayout(self.head)
+        h.setContentsMargins(16, 10, 16, 10)
+        h.setSpacing(16)
+        if icon:
+            h.addWidget(icon_label(icon), 0, Qt.AlignVCenter)
+        texts = QVBoxLayout()
+        texts.setSpacing(0)
+        self.title = label(title)
+        self.subtitle = label(subtitle, "caption", wrap=True)
+        self.subtitle.setVisible(bool(subtitle))
+        texts.addWidget(self.title)
+        texts.addWidget(self.subtitle)
+        h.addLayout(texts, 1)
+        self.right = QHBoxLayout()
+        self.right.setSpacing(8)
+        h.addLayout(self.right)
+        self.outer.addWidget(self.head)
+
+    def set_subtitle(self, text):
+        self.subtitle.setText(text)
+        self.subtitle.setVisible(bool(text))
+
+    def add_right(self, w):
+        self.right.addWidget(w, 0, Qt.AlignVCenter)
+        return w
+
+    def body(self, margins=(52, 0, 16, 16), spacing=10):
+        v = QVBoxLayout()
+        v.setContentsMargins(*margins)
+        v.setSpacing(spacing)
+        self.outer.addLayout(v)
+        return v
 
 
 def repolish(w):
@@ -238,23 +311,36 @@ class _List(QListWidget):
 class DropZone(QFrame):
     clicked = Signal()
 
-    def __init__(self, title, hint):
+    def __init__(self, title, hint, compact=False, icon="PDF"):
         super().__init__()
         self.setObjectName("DropZone")
         self.setCursor(Qt.PointingHandCursor)
+        self.btn = button("Choose files", primary=True)
+        self.btn.clicked.connect(self.clicked)
+        t = label(title)
+        if compact:
+            self.setMinimumHeight(66)
+            lay = QHBoxLayout(self)
+            lay.setContentsMargins(16, 10, 16, 10)
+            lay.setSpacing(16)
+            lay.addWidget(icon_label(icon), 0, Qt.AlignVCenter)
+            texts = QVBoxLayout()
+            texts.setSpacing(0)
+            texts.addWidget(t)
+            texts.addWidget(label(hint, "caption", wrap=True))
+            lay.addLayout(texts, 1)
+            lay.addWidget(self.btn, 0, Qt.AlignVCenter)
+            return
         lay = QVBoxLayout(self)
         lay.setAlignment(Qt.AlignCenter)
         lay.setSpacing(6)
-        t = label(title)
-        t.setStyleSheet("font-size: 16px; font-weight: 600; background: transparent;")
+        t.setProperty("role", "subtitle")
         t.setAlignment(Qt.AlignCenter)
         h = label(hint, "muted", wrap=True)
         h.setAlignment(Qt.AlignCenter)
-        h.setStyleSheet("background: transparent;")
-        self.btn = button("Choose files", primary=True)
-        self.btn.clicked.connect(self.clicked)
-        lay.addWidget(t)
-        lay.addWidget(h)
+        h.setMaximumWidth(460)
+        lay.addWidget(t, 0, Qt.AlignHCenter)
+        lay.addWidget(h, 0, Qt.AlignHCenter)
         lay.addSpacing(10)
         lay.addWidget(self.btn, 0, Qt.AlignCenter)
 
@@ -269,23 +355,33 @@ class DropZone(QFrame):
 class FileList(QWidget):
     changed = Signal(list)
 
-    def __init__(self, accepts, multiple=True, reorderable=False, noun="files"):
+    ROW_H = 44
+    MAX_ROWS = 7
+
+    def __init__(self, accepts, multiple=True, reorderable=False, noun="files", icon="PDF"):
         super().__init__()
         self.accepts = accepts
         self.multiple = multiple
         exts = ", ".join(sorted({a.lstrip(".").upper() for a in accepts if a not in (".jpeg", ".jfif", ".tif")}))
         self.setAcceptDrops(True)
-        self.stack = QStackedLayout(self)
-        hint = "Any file type" if not accepts else f"Accepted: {exts}" if len(exts) < 90 else "Accepted: " + exts[:90] + "…"
-        self.zone = DropZone(f"Drop {noun} here", hint + ("\nYou can also drop a folder." if multiple else ""))
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        kinds = "Any file type" if not accepts else exts if len(exts) < 70 else exts[:70] + "…"
+        where = "Drop files or a folder here, or anywhere on this page" if multiple else "Drop a file here, or anywhere on this page"
+        self.zone = DropZone(f"Add {noun}", f"{where}. {kinds}", compact=True, icon=icon)
         self.zone.clicked.connect(self.browse)
-        self.stack.addWidget(self.zone)
+        lay.addWidget(self.zone)
 
-        holder = QWidget()
+        holder = QFrame()
+        holder.setObjectName("Card")
+        self.holder = holder
         v = QVBoxLayout(holder)
         v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(8)
+        v.setSpacing(0)
         top = QHBoxLayout()
+        top.setContentsMargins(16, 8, 8, 8)
+        top.setSpacing(4)
         self.count = label("", "muted")
         top.addWidget(self.count)
         top.addStretch()
@@ -305,13 +401,16 @@ class FileList(QWidget):
             top.addWidget(b)
         v.addLayout(top)
         self.list = _List()
+        self.list.setFixedHeight(self.ROW_H + 2)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         if reorderable:
             self.list.setDragDropMode(QAbstractItemView.DragDrop)
             self.list.setDefaultDropAction(Qt.MoveAction)
         self.list.dropped.connect(self.add)
         self.list.model().rowsMoved.connect(lambda *a: self._emit())
-        v.addWidget(self.list, 1)
-        self.stack.addWidget(holder)
+        v.addWidget(self.list)
+        lay.addWidget(holder)
+        holder.hide()
         QShortcut(QKeySequence.Delete, self.list, activated=self.remove_selected)
 
     def dragEnterEvent(self, e):
@@ -379,7 +478,9 @@ class FileList(QWidget):
 
     def _emit(self):
         n = self.list.count()
-        self.stack.setCurrentIndex(1 if n else 0)
+        self.zone.setVisible(not n)
+        self.holder.setVisible(bool(n))
+        self.list.setFixedHeight(self.ROW_H * min(max(n, 1), self.MAX_ROWS) + 2)
         self.count.setText(f"{n} file{'s' if n != 1 else ''}")
         self.list.viewport().update()
         self.changed.emit(self.files())
@@ -585,10 +686,10 @@ class RunBox(QWidget):
         super().__init__()
         self.action = action
         v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(8)
+        v.setContentsMargins(0, 12, 0, 0)
+        v.setSpacing(10)
         self.btn = button(action, primary=True)
-        self.btn.setMinimumHeight(38)
+        self.btn.setMinimumWidth(120)
         self.btn.clicked.connect(self._click)
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
@@ -596,9 +697,13 @@ class RunBox(QWidget):
         self.bar.hide()
         self.status = label("", "muted", wrap=True)
         self.status.hide()
-        v.addWidget(self.btn)
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        row.addWidget(self.status, 1)
+        row.addStretch()
+        row.addWidget(self.btn, 0, Qt.AlignRight | Qt.AlignVCenter)
+        v.addLayout(row)
         v.addWidget(self.bar)
-        v.addWidget(self.status)
         self.running = False
         self.started = 0.0
         self.clock = QTimer(self)
@@ -719,42 +824,81 @@ class Results(QWidget):
             reveal(self.outputs[0])
 
 
+CATEGORY_LABELS = {"QR": "QR codes"}
+
+
+def category_label(cat):
+    return CATEGORY_LABELS.get(cat, cat)
+
+
 class ToolFrame(QWidget):
     back = Signal()
+    category = Signal(str)
+    MAX_WIDTH = 1000
 
     def __init__(self, tool):
         super().__init__()
         self.tool = tool
+        self.drop_target = None
         self.setObjectName("Page")
+        self.setAcceptDrops(True)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 18, 28, 22)
-        outer.setSpacing(14)
+        outer.setContentsMargins(48, 28, 36, 20)
+        outer.setSpacing(20)
         head = QHBoxLayout()
-        b = button("‹  All tools", flat=True)
-        b.clicked.connect(self.back)
-        head.addWidget(b)
-        head.addStretch()
-        from ..registry import ACCENTS
+        head.setSpacing(12)
+        from ..registry import CATEGORIES
 
-        if tool.category in ACCENTS:
-            cat = label(tool.category.upper(), "section")
-            cat.setStyleSheet(f"color: {_accent(tool.category)};")
-            head.addWidget(cat)
+        if tool.category in CATEGORIES:
+            crumb = QPushButton(category_label(tool.category))
+            crumb.setObjectName("Crumb")
+            crumb.setCursor(Qt.PointingHandCursor)
+            crumb.setToolTip(f"All {category_label(tool.category)} tools")
+            crumb.clicked.connect(lambda: self.category.emit(tool.category))
+            self.crumb = crumb
+            head.addWidget(crumb, 0, Qt.AlignVCenter)
+            head.addWidget(icon_label("chevron_right", 16, "muted"), 0, Qt.AlignVCenter)
+        head.addWidget(label(tool.name, "title"), 0, Qt.AlignVCenter)
+        head.addStretch()
         outer.addLayout(head)
-        titles = QVBoxLayout()
-        titles.setSpacing(2)
-        titles.addWidget(label(tool.name, "title"))
-        titles.addWidget(label(tool.blurb, "muted"))
-        outer.addLayout(titles)
         self.body = QVBoxLayout()
         self.body.setSpacing(14)
         outer.addLayout(self.body, 1)
 
+    def cards(self, spacing=4):
+        scroll = QScrollArea()
+        scroll.setObjectName("PageScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        holder = QWidget()
+        holder.setObjectName("PageBody")
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 0, 12, 0)
+        column = QWidget()
+        column.setMaximumWidth(self.MAX_WIDTH)
+        v = QVBoxLayout(column)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(spacing)
+        row.addWidget(column, 1)
+        row.addStretch(0)
+        scroll.setWidget(holder)
+        self.body.addWidget(scroll, 1)
+        self.column = column
+        return v
+
+    def dragEnterEvent(self, e):
+        if self.drop_target is not None and e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dragMoveEvent(self, e):
+        if self.drop_target is not None and e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        if self.drop_target is not None and e.mimeData().hasUrls():
+            self.drop_target.add([u.toLocalFile() for u in e.mimeData().urls()])
+            e.acceptProposedAction()
+
     def activated(self):
         pass
-
-
-def _accent(cat):
-    from ..registry import ACCENTS
-
-    return ACCENTS.get(cat, theme.T["accent"])

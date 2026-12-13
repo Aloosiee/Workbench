@@ -3,19 +3,20 @@ from __future__ import annotations
 import math
 import os
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtCore import QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFrame, QLineEdit, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QScrollArea, QSlider, QSpinBox,
-    QTabBar, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFrame, QLineEdit, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QSlider, QSpinBox, QToolButton,
+    QVBoxLayout, QWidget,
 )
 
 from ..engines import compress_settings as S
 from ..jobs import Job, submit
 from ..registry import PDF
-from ..ui.widgets import FileList, OutputChooser, Results, RunBox, Slider, ToolFrame, human_size, label, panel, repolish, section
+from ..ui import theme
+from ..ui.widgets import Card, FileList, OutputChooser, Results, RunBox, Slider, ToolFrame, human_size, label, repolish, section, separator
 
 DOWNSAMPLE = [("Off", "off"), ("Bicubic downsampling to", "bicubic"), ("Average downsampling to", "average"), ("Subsampling to", "subsample")]
 COMPRESSION = [("JPEG", "jpeg"), ("JPEG 2000", "jpx"), ("Smallest of JPEG and JPEG 2000", "auto"), ("ZIP (lossless)", "zip"), ("Keep original", "keep")]
@@ -118,6 +119,10 @@ OPTION_BOXES = [
 ]
 
 
+FROM_TARGET = "From target size"
+PRESETS = [FROM_TARGET, "Screen (72 ppi, smallest)", "Ebook (150 ppi)", "Print (300 ppi)", "Lossless (no image changes)", "Custom"]
+
+
 class CompressPage(ToolFrame):
     def __init__(self, tool):
         super().__init__(tool)
@@ -129,78 +134,39 @@ class CompressPage(ToolFrame):
         self.touched = False
         self.lo = self.hi = 1.0
 
-        row = QHBoxLayout()
-        row.setSpacing(18)
         self.files = FileList(PDF, True, False, "PDFs")
         self.files.changed.connect(self._files_changed)
-        row.addWidget(self.files, 1)
-
-        side = panel()
-        sv = QVBoxLayout(side)
-        sv.setContentsMargins(18, 14, 18, 18)
-        sv.setSpacing(10)
-        self.tabs = QTabBar()
-        self.tabs.setDrawBase(False)
-        self.tabs.setExpanding(False)
-        self.tabs.addTab("Target size")
-        self.tabs.addTab("Advanced")
-        self.views = [self._target_tab(), self._advanced_tab()]
-        sv.addWidget(self.tabs)
-        for v in self.views:
-            sv.addWidget(v)
-        self.tabs.currentChanged.connect(self._show_view)
-        self.tabs.currentChanged.connect(self._tab_changed)
-        sv.addWidget(section("Save to"))
+        self.drop_target = self.files
+        col = self.cards()
+        col.addWidget(self.files)
+        col.addSpacing(20)
+        col.addWidget(self._target_card())
+        col.addWidget(self._advanced_card())
+        save = Card("folder", "Save to")
         self.out = OutputChooser()
-        sv.addWidget(self.out)
-        sv.addSpacing(4)
-        self.runbox = RunBox("Compress PDF")
+        self.out.setFixedWidth(280)
+        save.add_right(self.out)
+        col.addWidget(save)
+        self.runbox = RunBox("Compress")
         self.runbox.run.connect(self.start)
         self.runbox.cancel.connect(self.stop)
-        sv.addWidget(self.runbox)
+        col.addWidget(self.runbox)
         self.results = Results()
-        sv.addWidget(self.results)
-        sv.addStretch(1)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setFixedWidth(452)
-        holder = QWidget()
-        hv = QVBoxLayout(holder)
-        hv.setContentsMargins(0, 0, 12, 0)
-        hv.addWidget(side)
-        hv.addStretch(1)
-        scroll.setWidget(holder)
-        row.addWidget(scroll)
-        self.body.addLayout(row, 1)
+        col.addWidget(self.results)
+        col.addStretch(1)
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.start)
         QShortcut(QKeySequence("Ctrl+O"), self, activated=self.files.browse)
         self._files_changed([])
-        self._show_view(0)
+        self._mode_changed()
 
-    def _show_view(self, i):
-        for j, v in enumerate(self.views):
-            v.setVisible(j == i)
-
-    def _target_tab(self):
-        w = QWidget()
-        v = QVBoxLayout(w)
-        v.setContentsMargins(0, 8, 0, 6)
-        v.setSpacing(8)
-        self.t_status = label("Add a PDF, then pick the size you want.", "muted", wrap=True)
-        v.addWidget(self.t_status)
-        self.t_row = QWidget()
-        r = QHBoxLayout(self.t_row)
+    def _target_card(self):
+        card = Card("target", "Target size", "Add a PDF, then pick the size you want.")
+        self.target_card = card
+        self.t_status = card.subtitle
+        self.t_head = QWidget()
+        r = QHBoxLayout(self.t_head)
         r.setContentsMargins(0, 0, 0, 0)
         r.setSpacing(8)
-        r.addWidget(QLabel("Target"))
-        self.slider = QSlider(Qt.Horizontal)
-        self.slider.setRange(0, SLIDER_STEPS)
-        self.slider.setSingleStep(5)
-        self.slider.setPageStep(50)
-        self.slider.valueChanged.connect(self._slider_moved)
         self.box = QLineEdit()
         self.box.setFixedWidth(84)
         self.box.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
@@ -209,39 +175,72 @@ class CompressPage(ToolFrame):
         self.box.textEdited.connect(self._box_edited)
         self.box.editingFinished.connect(self._box_finished)
         self.unit = QLabel("MB")
-        r.addWidget(self.slider, 1)
+        self.unit.setFixedWidth(24)
         r.addWidget(self.box)
         r.addWidget(self.unit)
-        v.addWidget(self.t_row)
-        self.t_range = label("", "help")
+        card.add_right(self.t_head)
+        self.t_row = QWidget()
+        v = QVBoxLayout(self.t_row)
+        v.setContentsMargins(52, 0, 16, 16)
+        v.setSpacing(8)
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(0, SLIDER_STEPS)
+        self.slider.setSingleStep(5)
+        self.slider.setPageStep(50)
+        self.slider.valueChanged.connect(self._slider_moved)
+        self.t_range = label("", "caption")
         self.t_bar = QProgressBar()
         self.t_bar.setTextVisible(False)
         self.t_bar.setRange(0, 1000)
         self.t_bar.hide()
         self.t_estimate = label("", wrap=True)
+        self.t_manual = label("The image settings below are set by hand, so the target size isn't used. Choose \u201cFrom target size\u201d there to use it again.", "caption", wrap=True)
+        v.addWidget(self.slider)
         v.addWidget(self.t_range)
         v.addWidget(self.t_bar)
         v.addWidget(self.t_estimate)
+        v.addWidget(self.t_manual)
+        card.outer.addWidget(self.t_row)
         self.t_row.hide()
-        return w
+        self.t_head.hide()
+        return card
 
-    def _advanced_tab(self):
+    def _advanced_card(self):
+        card = Card("sliders", "Image settings", "Set by the target size. Change them to tune each image type.")
+        self.adv_card = card
+        self.adv_summary = label(FROM_TARGET, "caption")
+        card.add_right(self.adv_summary)
+        self.adv_toggle = QToolButton()
+        self.adv_toggle.setObjectName("Pin")
+        self.adv_toggle.setFixedSize(28, 28)
+        self.adv_toggle.setCursor(Qt.PointingHandCursor)
+        self.adv_toggle.setToolTip("Show image settings")
+        self.adv_toggle.clicked.connect(self.toggle_advanced)
+        card.add_right(self.adv_toggle)
+        card.head.setCursor(Qt.PointingHandCursor)
+        card.head.installEventFilter(self)
+        self.adv_body = QWidget()
+        outer = QVBoxLayout(self.adv_body)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(separator())
         w = QWidget()
         v = QVBoxLayout(w)
-        v.setContentsMargins(0, 8, 0, 6)
-        v.setSpacing(12)
+        v.setContentsMargins(52, 14, 16, 16)
+        v.setSpacing(14)
         pr = QHBoxLayout()
         pr.addWidget(QLabel("Preset"))
+        pr.addStretch()
         self.preset = QComboBox()
-        self.preset.addItems(["Custom", "From target size", "Screen (72 ppi, smallest)", "Ebook (150 ppi)", "Print (300 ppi)", "Lossless (no image changes)"])
-        self.preset.setCurrentText("Ebook (150 ppi)")
+        self.preset.addItems(PRESETS)
+        self.preset.setMinimumWidth(240)
         self.preset.activated.connect(self._preset_chosen)
-        pr.addWidget(self.preset, 1)
+        pr.addWidget(self.preset)
         v.addLayout(pr)
         self.groups = {
             "color": ImageGroup("Color images", "color", self._custom),
             "gray": ImageGroup("Grayscale images", "gray", self._custom),
-            "mono": ImageGroup("Monochrome images", "mono", self._custom),
+            "mono": ImageGroup("Black-and-white images", "mono", self._custom),
         }
         for g in self.groups.values():
             v.addWidget(g)
@@ -254,19 +253,61 @@ class CompressPage(ToolFrame):
             self.boxes[key] = c
             v.addWidget(c)
         v.addWidget(label("Images are only replaced when the new version is smaller. Downsampling uses the size each image is shown at on the page. Black-and-white images include the text layer of scanned books, so Group 4 at 200 ppi or more keeps text sharp.", "help", wrap=True))
+        outer.addWidget(w)
+        card.outer.addWidget(self.adv_body)
         self.load_settings(S.preset("Ebook (150 ppi)"))
-        return w
+        self.preset.setCurrentText(FROM_TARGET)
+        self.adv_body.hide()
+        self._sync_toggle()
+        return card
+
+    def eventFilter(self, obj, e):
+        if obj is self.adv_card.head and e.type() == QEvent.MouseButtonRelease and e.button() == Qt.LeftButton:
+            self.toggle_advanced()
+            return True
+        return super().eventFilter(obj, e)
+
+    def toggle_advanced(self):
+        self.adv_body.setVisible(not self.adv_body.isVisible())
+        self._sync_toggle()
+
+    def _sync_toggle(self):
+        from ..ui.icons import icon
+
+        open_ = self.adv_body.isVisibleTo(self)
+        self.adv_toggle.setIcon(icon("chevron_down" if not open_ else "chevron_up", theme.T["muted"], 12))
+        self.adv_toggle.setToolTip("Hide image settings" if open_ else "Show image settings")
+        self.adv_summary.setVisible(not open_)
+
+    def theme_changed(self):
+        self._sync_toggle()
+
+    def _manual(self):
+        return self.preset.currentText() != FROM_TARGET
+
+    def _mode_changed(self):
+        manual = self._manual()
+        has = bool(self.files.files())
+        self.slider.setEnabled(not manual)
+        self.box.setEnabled(not manual)
+        self.t_estimate.setVisible(not manual)
+        self.t_manual.setVisible(manual and has)
+        self.adv_summary.setText(self.preset.currentText())
+        self.adv_card.set_subtitle("Set by hand. These are used instead of the target size." if manual else "Set by the target size. Change them to tune each image type.")
+        self._update_run()
 
     def _custom(self, *_):
         if not self.loading:
             self.preset.setCurrentText("Custom")
+            self._mode_changed()
 
     def _preset_chosen(self, _=None):
         name = self.preset.currentText()
-        if name == "From target size":
-            self._load_from_target()
+        if name == FROM_TARGET:
+            self._follow_target()
         elif name != "Custom":
             self.load_settings(S.preset(name))
+        self._mode_changed()
 
     def load_settings(self, s):
         self.loading = True
@@ -281,16 +322,12 @@ class CompressPage(ToolFrame):
         s.update({k: c.isChecked() for k, c in self.boxes.items()})
         return s
 
-    def _tab_changed(self, i):
-        if i == 1 and self.preset.currentText() in ("Ebook (150 ppi)", "From target size") and self.analysis and self._single():
-            self._load_from_target()
-        self._update_run()
-
-    def _load_from_target(self):
+    def _follow_target(self):
+        if self._manual():
+            return
         t = self._target_bytes()
         if self.analysis and self._single() and t:
             self.load_settings(S.level_settings(self._level_for(t)))
-        self.preset.setCurrentText("From target size")
 
     def _single(self):
         return len(self.files.files()) == 1
@@ -312,6 +349,7 @@ class CompressPage(ToolFrame):
         self.t_range.setText("")
         if not files:
             self.t_row.hide()
+            self.t_head.hide()
             self.t_status.setText("Add a PDF, then pick the size you want.")
         elif len(files) == 1:
             size = os.path.getsize(files[0])
@@ -319,15 +357,17 @@ class CompressPage(ToolFrame):
             self.unit.setText("MB")
             self.t_status.setText(f"{os.path.basename(files[0])} is {human_size(size)} now.")
             self.t_row.show()
+            self.t_head.show()
             self._set_target(size * 0.5, touched=False)
             self._analyze(files[0])
         else:
             self.unit.setText("%")
             self.t_status.setText(f"{len(files)} PDFs. Each one is aimed at this share of its own size. A file that can't get that small is made as small as its content allows.")
             self.t_row.show()
+            self.t_head.show()
             self._set_percent(40)
             self.t_range.setText("Percent of each file's current size, from 1 to 100")
-        self._update_run()
+        self._mode_changed()
 
     def _analyze(self, path):
         gen = self.gen
@@ -455,6 +495,7 @@ class CompressPage(ToolFrame):
         files = self.files.files()
         if not files:
             return
+        self._follow_target()
         v = self._box_value()
         if self._percent():
             if v is None:
@@ -494,7 +535,7 @@ class CompressPage(ToolFrame):
         files = self.files.files()
         if not files:
             return "Add a PDF first"
-        if self.tabs.currentIndex() == 0:
+        if not self._manual():
             v = self._box_value()
             if v is None:
                 return "Enter a percentage first" if self._percent() else "Enter a target size in MB first"
@@ -519,7 +560,7 @@ class CompressPage(ToolFrame):
         if self.runbox.running or self._validity():
             return
         out_dir = self.out.resolve(files)
-        if self.tabs.currentIndex() == 1:
+        if self._manual():
             kw = {"mode": "settings", "settings": self.settings()}
         elif self._percent():
             kw = {"mode": "target", "target_pct": min(self._box_value(), 100)}

@@ -130,16 +130,43 @@ def test_text_pdf_and_several_files(app, tmp_path):
     assert not page.runbox.btn.isEnabled() and not page.t_row.isVisibleTo(page)
 
 
-def test_advanced_always_ready_with_a_file(app, tmp_path):
+def choose_preset(page, name):
+    i = page.preset.findText(name)
+    page.preset.setCurrentIndex(i)
+    page.preset.activated.emit(i)
+
+
+def test_image_settings_preset_always_ready_with_a_file(app, tmp_path):
     page = make_page(tmp_path)
     page.files.add([make_scanned(tmp_path / "s.pdf", 2)])
     type_into(page.box, "")
     assert not page.runbox.btn.isEnabled()
-    page.tabs.setCurrentIndex(1)
+    assert not page.adv_body.isVisibleTo(page)
+    QTest.mouseClick(page.adv_toggle, Qt.LeftButton)
+    assert page.adv_body.isVisibleTo(page)
+    choose_preset(page, "Ebook (150 ppi)")
     assert page.runbox.btn.isEnabled()
+    assert not page.slider.isEnabled() and page.t_manual.isVisibleTo(page)
     QTest.mouseClick(page.runbox.btn, Qt.LeftButton)
     assert wait(lambda: page.job is None, 120)
     assert "Done" in page.runbox.status.text()
+
+
+def test_image_settings_follow_target_until_edited(app, tmp_path):
+    page = make_page(tmp_path)
+    page.files.add([make_scanned(tmp_path / "s.pdf", 3)])
+    assert wait(lambda: page.analysis is not None)
+    assert page.preset.currentText() == "From target size"
+    page.slider.setValue(0)
+    low = page.settings()["color"]
+    page.slider.setValue(1000)
+    assert page.settings()["color"] != low
+    assert page.preset.currentText() == "From target size"
+    page.groups["color"].ppi.setValue(97)
+    assert page.preset.currentText() == "Custom" and not page.box.isEnabled()
+    choose_preset(page, "From target size")
+    assert page.box.isEnabled() and page.slider.isEnabled() and not page.t_manual.isVisibleTo(page)
+    assert page.settings()["color"]["ppi"] != 97
 
 
 def test_french_locale_comma(app, tmp_path):

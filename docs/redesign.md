@@ -31,6 +31,48 @@ Ask these before building, and ask for screenshots.
 4. Light, dark, or follow Windows? Any color to use or avoid?
 5. What must stay: the sidebar, Ctrl+K search, tool descriptions?
 
+## Owner's answers (2026-12-13)
+
+1. Direction: clickable mockups of both A and B first (home and Compress PDF), then pick one.
+2. Uses a few tools often. Home leads with pinned and recent tools; the full catalog comes second.
+3. Screenshots of apps he finds clean or cheap-looking: not yet provided.
+4. Theme: follow Windows, with a manual light/dark override. The existing Theme: System/Light/Dark setting covers this.
+5. Must stay: the category sidebar. Ctrl+K search and tool descriptions were not marked as required.
+
+Windows rendering of 0.4.0 checked at 100%: Qt picks Segoe UI Variable, and the layout matches the problems listed above.
+
+Mockups: https://claude.ai/artifact/XkYD7xhVwWns8asYTw1ddL
+
+After seeing the mockups: leaning towards A, but not all the way. He likes A's side panel and wants Pinned and Recent sections. Mockup C puts Pinned and Recent in the side panel above the categories and makes home the full tool list with a pin button on each tool.
+
+Decision (2026-12-13): build C.
+
+## Design decisions for C
+
+- Structure: a left side panel with search, Home, Pinned, Recent (tools used lately that aren't pinned) and Tools (the six categories), plus Updates and Theme at the bottom. Home lists every tool by category as plain rows, three columns, with a pin button that shows on hover and stays visible when pinned. The tool description becomes the row's tooltip.
+- Tool pages: a breadcrumb title ("PDF › Compress PDF"; the category part opens that category), then a single column of settings cards, max 1000 px wide. The one primary button sits bottom right. Files can be dropped anywhere on the page.
+- Type, from the Windows 11 ramp: caption 12 px, body 14 px, body strong 14 px semibold, subtitle 20 px semibold, title 28 px semibold. Segoe UI Variable Text for body, Display for titles. Section headings use sentence case, not uppercase.
+- Spacing on a 4 px grid: 4 px between cards in a group, 24 to 32 px between groups, 16 px padding inside a card, content padded 32 px top and 48 px at the sides.
+- Corners: 4 px on controls and cards, 8 px on the top-left corner of the content area.
+- Color roles: window/panel background, a slightly lighter content layer, white cards with a 1 px stroke, text and secondary text, and one accent. The accent is the Windows default blue (#005fb8 light, #60cdff dark), used only for the primary button, the selected-item indicator, focus, sliders and checkboxes. No category colors.
+- Icons: 16 px line icons, in the text color, for the side panel and home rows only.
+- Theme: System, Light or Dark, as before.
+
+## Progress
+
+First pass, built and checked on Windows (light and dark at 100%, light at 150%):
+
+- New theme in `workbench/ui/theme.py`, line icons in `workbench/ui/icons.py`.
+- Window: side panel with search, Home, Pinned, Recent and Tools; home lists all tools with pin buttons. Pins are stored in the `pinned` setting.
+- Tool pages: breadcrumb header; files can be dropped anywhere on the page. Generic tools (`ToolPage`) and Compress PDF use the card column.
+- Compress PDF: the Target size / Advanced tabs are replaced by a Target size card and an "Image settings" card that expands. The preset picks the mode: "From target size" uses the target, any other preset or a hand edit uses the image settings. While on "From target size", the image settings follow the target.
+
+Still to do:
+
+- Rework the custom pages (Organize PDF, EXIF viewer, QR, password, hash, redact, color, Updates) into the card layout. They use the new theme but keep their old layouts.
+- Check dark mode at 150%.
+- Possibly follow the Windows accent color instead of the fixed default blue, and try Mica.
+
 ## Working method
 
 - Make each decision explicitly (type scale, spacing scale, color roles, corner radius, one primary action per screen) and write it down here before coding.

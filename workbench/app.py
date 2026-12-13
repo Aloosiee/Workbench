@@ -5,48 +5,82 @@ import time
 
 T0 = time.perf_counter()
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QScrollArea,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QPushButton, QScrollArea, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import __version__
-from .registry import ACCENTS, BY_ID, CATEGORIES, TOOLS, search
+from .registry import BY_ID, CATEGORIES, TOOLS, search
 from .ui import theme
-from .ui.widgets import SETTINGS, FlowLayout, button, label, section
+from .ui.icons import icon, pixmap
+from .ui.widgets import SETTINGS, FlowLayout, category_label, label, refresh_icons, section
+
+RECENT_SHOWN = 3
+KIND, VALUE = Qt.UserRole, Qt.UserRole + 1
 
 
-class Card(QFrame):
+def pinned_ids():
+    return [i for i in (SETTINGS.value("pinned", []) or []) if i in BY_ID]
+
+
+def recent_ids():
+    pins = set(pinned_ids())
+    return [i for i in (SETTINGS.value("recent", []) or []) if i in BY_ID and i not in pins][:RECENT_SHOWN]
+
+
+def set_pinned(tool_id, on):
+    pins = [i for i in pinned_ids() if i != tool_id]
+    if on:
+        pins.append(tool_id)
+    SETTINGS.setValue("pinned", pins)
+
+
+class ToolRow(QFrame):
     clicked = Signal(str)
+    pin_toggled = Signal(str, bool)
 
-    def __init__(self, tool):
+    def __init__(self, tool, pinned):
         super().__init__()
         self.tool = tool
-        self.setObjectName("Card")
+        self.pinned = pinned
+        self.setObjectName("ToolRow")
         self.setCursor(Qt.PointingHandCursor)
-        self.setMinimumWidth(210)
-        self.setFixedHeight(80)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(14, 12, 14, 12)
-        v.setSpacing(4)
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        dot = QLabel()
-        dot.setFixedSize(8, 8)
-        dot.setStyleSheet(f"background: {ACCENTS[tool.category]}; border-radius: 4px;")
-        title = QLabel(tool.name)
-        title.setObjectName("CardTitle")
-        top.addWidget(dot)
-        top.addWidget(title, 1)
-        blurb = QLabel(tool.blurb)
-        blurb.setObjectName("CardBlurb")
-        blurb.setWordWrap(True)
-        blurb.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        v.addLayout(top)
-        v.addWidget(blurb, 1)
+        self.setFixedHeight(40)
         self.setToolTip(tool.blurb)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(12, 0, 4, 0)
+        h.setSpacing(12)
+        ic = QLabel()
+        ic.setPixmap(pixmap(tool.category, theme.T["muted"], 16))
+        ic.setFixedSize(16, 16)
+        h.addWidget(ic)
+        h.addWidget(QLabel(tool.name), 1)
+        self.pin = QToolButton()
+        self.pin.setObjectName("Pin")
+        self.pin.setFixedSize(32, 32)
+        self.pin.setCursor(Qt.PointingHandCursor)
+        self.pin.clicked.connect(lambda: self.pin_toggled.emit(tool.id, not self.pinned))
+        h.addWidget(self.pin)
+        self.set_pinned(pinned)
+
+    def set_pinned(self, on):
+        self.pinned = on
+        color = theme.T["accent"] if on else theme.T["muted"]
+        self.pin.setIcon(icon("pin", color, 14, filled=on))
+        self.pin.setToolTip(f"Unpin {self.tool.name}" if on else f"Pin {self.tool.name} to the side panel")
+        self.pin.setAccessibleName(self.pin.toolTip())
+        self.pin.setVisible(on or self.underMouse())
+
+    def enterEvent(self, e):
+        self.pin.setVisible(True)
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.pin.setVisible(self.pinned)
+        super().leaveEvent(e)
 
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
@@ -55,29 +89,21 @@ class Card(QFrame):
 
 class Home(QWidget):
     open_tool = Signal(str)
+    pins_changed = Signal()
 
     def __init__(self):
         super().__init__()
         self.setObjectName("Page")
         self.category = None
+        self.query = ""
+        self.rows = {}
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 22, 16, 0)
-        outer.setSpacing(14)
-        head = QHBoxLayout()
+        outer.setContentsMargins(48, 28, 36, 0)
+        outer.setSpacing(16)
         self.title = label("All tools", "title")
-        head.addWidget(self.title)
-        head.addStretch()
-        self.search = QLineEdit()
-        self.search.setObjectName("Search")
-        self.search.setPlaceholderText("Search tools   (Ctrl+K)")
-        self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(340)
-        self.search.textChanged.connect(lambda _: self.render())
-        self.search.returnPressed.connect(self._open_first)
-        head.addWidget(self.search)
-        head.addSpacing(12)
-        outer.addLayout(head)
+        outer.addWidget(self.title)
         self.scroll = QScrollArea()
+        self.scroll.setObjectName("PageScroll")
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -86,71 +112,153 @@ class Home(QWidget):
 
     def set_category(self, cat):
         self.category = cat
-        self.title.setText(cat or "All tools")
         self.render()
 
-    def _open_first(self):
-        hits = self._matches()
-        if hits:
-            self.open_tool.emit(hits[0].id)
+    def set_query(self, q):
+        self.query = q.strip()
+        self.render()
 
-    def _matches(self):
-        q = self.search.text()
-        tools = search(q)
-        if self.category and not q.strip():
+    def matches(self):
+        tools = search(self.query)
+        if self.category and not self.query:
             tools = [t for t in tools if t.category == self.category]
         return tools
 
-    def _grid(self, tools):
+    def _grid(self, tools, pins):
         w = QWidget()
-        flow = FlowLayout(w, spacing=12, min_item_width=210)
+        flow = FlowLayout(w, spacing=4, min_item_width=230)
         for t in tools:
-            c = Card(t)
-            c.clicked.connect(self.open_tool)
-            flow.addWidget(c)
+            row = ToolRow(t, t.id in pins)
+            row.clicked.connect(self.open_tool)
+            row.pin_toggled.connect(self._pin)
+            self.rows[t.id] = row
+            flow.addWidget(row)
         return w
 
+    def _pin(self, tool_id, on):
+        set_pinned(tool_id, on)
+        self.sync_pins()
+        self.pins_changed.emit()
+
+    def sync_pins(self):
+        pins = set(pinned_ids())
+        for tid, row in self.rows.items():
+            row.set_pinned(tid in pins)
+
     def render(self):
+        self.rows = {}
+        pins = set(pinned_ids())
         content = QWidget()
+        content.setObjectName("PageBody")
         v = QVBoxLayout(content)
-        v.setContentsMargins(0, 4, 12, 28)
-        v.setSpacing(10)
-        q = self.search.text().strip()
-        tools = self._matches()
-        if q:
-            v.addWidget(section(f"{len(tools)} result{'s' if len(tools) != 1 else ''}"))
+        v.setContentsMargins(0, 0, 12, 28)
+        v.setSpacing(6)
+        tools = self.matches()
+        if self.query:
+            self.title.setText("Search results")
             if tools:
-                v.addWidget(self._grid(tools))
+                v.addWidget(self._grid(tools, pins))
             else:
-                v.addWidget(label("No tools match that search.", "muted"))
+                v.addWidget(label(f"No tools match “{self.query}”.", "muted"))
+        elif self.category:
+            self.title.setText(category_label(self.category))
+            v.addWidget(self._grid(tools, pins))
         else:
-            recent = [BY_ID[i] for i in (SETTINGS.value("recent", []) or []) if i in BY_ID]
-            if recent and not self.category:
-                v.addWidget(section("Recent"))
-                v.addWidget(self._grid(recent[:4]))
-                v.addSpacing(10)
+            self.title.setText("All tools")
             for cat in CATEGORIES:
                 group = [t for t in tools if t.category == cat]
-                if not group:
-                    continue
-                if not self.category:
-                    v.addWidget(section(cat))
-                v.addWidget(self._grid(group))
-                v.addSpacing(10)
+                if group:
+                    v.addWidget(section(category_label(cat)))
+                    v.addWidget(self._grid(group, pins))
+                    v.addSpacing(18)
         v.addStretch(1)
         self.scroll.setWidget(content)
 
 
-def _dot_icon(color):
-    pm = QPixmap(QSize(20, 20))
-    pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setBrush(QColor(color))
-    p.setPen(Qt.NoPen)
-    p.drawEllipse(6, 6, 8, 8)
-    p.end()
-    return QIcon(pm)
+class NavDelegate(QStyledItemDelegate):
+    def sizeHint(self, option, index):
+        kind = index.data(KIND)
+        if kind == "head":
+            return QSize(option.rect.width(), 34)
+        if kind == "hint":
+            return QSize(option.rect.width(), 26)
+        return QSize(option.rect.width(), 36)
+
+    def paint(self, p, option, index):
+        kind = index.data(KIND)
+        T = theme.T
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        r = option.rect.adjusted(4, 1, -4, -1)
+        f = QFont(option.font)
+        if kind == "head":
+            f.setPixelSize(12)
+            f.setWeight(QFont.DemiBold)
+            p.setFont(f)
+            p.setPen(QColor(T["muted"]))
+            p.drawText(QRect(r.left() + 12, r.top(), r.width() - 12, r.height() - 3), Qt.AlignLeft | Qt.AlignBottom, index.data(Qt.DisplayRole))
+            p.restore()
+            return
+        if kind == "hint":
+            f.setPixelSize(12)
+            p.setFont(f)
+            p.setPen(QColor(T["muted"]))
+            p.drawText(QRect(r.left() + 42, r.top(), r.width() - 42, r.height()), Qt.AlignLeft | Qt.AlignVCenter, index.data(Qt.DisplayRole))
+            p.restore()
+            return
+        selected = bool(option.state & QStyle.State_Selected)
+        if selected or option.state & QStyle.State_MouseOver:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(T["selected"] if selected else T["hover"]))
+            p.drawRoundedRect(r, 4, 4)
+        if selected:
+            p.setBrush(QColor(T["accent"]))
+            p.drawRoundedRect(QRect(r.left(), r.center().y() - 8, 3, 16), 1.5, 1.5)
+        name = index.data(Qt.DecorationRole)
+        if name:
+            p.drawPixmap(QRect(r.left() + 12, r.center().y() - 8, 16, 16), pixmap(name, T["text"], 16))
+        p.setFont(f)
+        p.setPen(QColor(T["text"]))
+        text = p.fontMetrics().elidedText(index.data(Qt.DisplayRole), Qt.ElideRight, r.width() - 52)
+        p.drawText(QRect(r.left() + 42, r.top(), r.width() - 48, r.height()), Qt.AlignLeft | Qt.AlignVCenter, text)
+        p.restore()
+
+
+class Nav(QListWidget):
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("Nav")
+        self.setItemDelegate(NavDelegate(self))
+        self.setMouseTracking(True)
+        self.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.TabFocus)
+
+    def add(self, kind, text, value=None, icon_name=None):
+        it = QListWidgetItem(text)
+        it.setData(KIND, kind)
+        it.setData(VALUE, value)
+        it.setData(Qt.DecorationRole, None)
+        if icon_name:
+            it.setData(Qt.DecorationRole, icon_name)
+            it.setData(Qt.AccessibleTextRole, text)
+        if kind in ("head", "hint"):
+            it.setFlags(Qt.NoItemFlags)
+        self.addItem(it)
+        return it
+
+    def select(self, kind, value):
+        self.blockSignals(True)
+        self.clearSelection()
+        self.setCurrentItem(None)
+        for i in range(self.count()):
+            it = self.item(i)
+            if it.data(KIND) == kind and it.data(VALUE) == value:
+                self.setCurrentItem(it)
+                break
+        self.blockSignals(False)
+        self.viewport().update()
 
 
 class Window(QMainWindow):
@@ -167,56 +275,60 @@ class Window(QMainWindow):
 
         side = QWidget()
         side.setObjectName("Sidebar")
-        side.setFixedWidth(208)
+        side.setFixedWidth(272)
         sv = QVBoxLayout(side)
-        sv.setContentsMargins(12, 18, 12, 14)
+        sv.setContentsMargins(4, 10, 4, 10)
         sv.setSpacing(2)
-        brand = QLabel("Workbench")
-        brand.setObjectName("Brand")
-        sub = QLabel("Local file tools. Nothing leaves your PC.")
-        sub.setObjectName("BrandSub")
-        sub.setWordWrap(True)
-        sv.addWidget(brand)
-        sv.addWidget(sub)
-        sv.addSpacing(16)
-        self.nav = QListWidget()
-        self.nav.setObjectName("Nav")
-        self.nav.setIconSize(QSize(20, 20))
-        all_item = QListWidgetItem(_dot_icon(theme.T["muted"]), f"All tools")
-        all_item.setData(Qt.UserRole, None)
-        self.nav.addItem(all_item)
-        for cat in CATEGORIES:
-            n = sum(1 for t in TOOLS if t.category == cat)
-            it = QListWidgetItem(_dot_icon(ACCENTS[cat]), f"{cat}")
-            it.setData(Qt.UserRole, cat)
-            it.setToolTip(f"{n} tools")
-            self.nav.addItem(it)
-        self.nav.setCurrentRow(0)
+        self.search = QLineEdit()
+        self.search.setObjectName("Search")
+        self.search.setPlaceholderText("Search tools")
+        self.search.setToolTip("Search tools (Ctrl+K)")
+        self.search.setClearButtonEnabled(True)
+        self.search_icon = self.search.addAction(icon("search", theme.T["muted"]), QLineEdit.TrailingPosition)
+        self.search.textChanged.connect(self._search_changed)
+        self.search.returnPressed.connect(self._open_first)
+        sw = QHBoxLayout()
+        sw.setContentsMargins(8, 0, 8, 8)
+        sw.addWidget(self.search)
+        sv.addLayout(sw)
+        self.nav = Nav()
         self.nav.currentItemChanged.connect(self._nav)
         sv.addWidget(self.nav, 1)
-        self.update_btn = button("Updates", flat=True)
+        self.update_btn = self._foot_button("Updates", "update")
         self.update_btn.clicked.connect(self.open_updates)
-        sv.addWidget(self.update_btn, 0, Qt.AlignLeft)
-        self.theme_btn = button("", flat=True)
+        sv.addWidget(self.update_btn)
+        self.theme_btn = self._foot_button("", "theme")
         self.theme_btn.clicked.connect(self._cycle_theme)
-        sv.addWidget(self.theme_btn, 0, Qt.AlignLeft)
+        sv.addWidget(self.theme_btn)
         core = label("", "help")
         core.setObjectName("CoreInfo")
         self.core_label = core
+        sv.addSpacing(4)
         sv.addWidget(core)
         h.addWidget(side)
 
+        layer = QWidget()
+        layer.setObjectName("Layer")
+        layer.setAttribute(Qt.WA_StyledBackground, True)
+        lv = QVBoxLayout(layer)
+        lv.setContentsMargins(1, 1, 0, 0)
         self.pages = QStackedWidget()
         self.pages.setObjectName("Pages")
+        lv.addWidget(self.pages)
         self.home = Home()
+        self.home.setFocusPolicy(Qt.ClickFocus)
         self.home.open_tool.connect(self.open_tool)
+        self.home.pins_changed.connect(self.rebuild_nav)
         self.pages.addWidget(self.home)
-        h.addWidget(self.pages, 1)
+        h.addWidget(layer, 1)
         self.setCentralWidget(root)
 
         self.cache = {}
+        self.current = ("home", None)
+        self._home_cat = None
+        self.rebuild_nav()
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self.focus_search)
-        QShortcut(QKeySequence("Escape"), self, activated=self.go_home)
+        QShortcut(QKeySequence("Escape"), self, activated=self._escape)
         QShortcut(QKeySequence("Ctrl+W"), self, activated=self.go_home)
         self._update_theme_btn()
         self.update_note = None
@@ -228,6 +340,46 @@ class Window(QMainWindow):
                 self._badge(f"Updated to {__version__}", accent=False)
             else:
                 self.update_note = ("The last update didn't finish, so you're still on the same version. Try again below.", "error")
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not getattr(self, "_shown", False):
+            self._shown = True
+            self.home.setFocus()
+
+    def _foot_button(self, text, icon_name):
+        b = QPushButton(text)
+        b.setObjectName("NavFoot")
+        b.setProperty("flat", True)
+        b.setProperty("navicon", icon_name)
+        b.setCursor(Qt.PointingHandCursor)
+        b.setIcon(icon(icon_name, theme.T["text"]))
+        b.setIconSize(QSize(16, 16))
+        return b
+
+    def rebuild_nav(self):
+        nav = self.nav
+        nav.blockSignals(True)
+        nav.clear()
+        nav.add("home", "Home", None, "home")
+        nav.add("head", "Pinned")
+        pins = pinned_ids()
+        for tid in pins:
+            nav.add("tool", BY_ID[tid].name, tid, BY_ID[tid].category)
+        if not pins:
+            nav.add("hint", "Pin tools from the list")
+        recent = recent_ids()
+        if recent:
+            nav.add("head", "Recent")
+            for tid in recent:
+                nav.add("tool", BY_ID[tid].name, tid, BY_ID[tid].category)
+        nav.add("head", "Tools")
+        for cat in CATEGORIES:
+            n = sum(1 for t in TOOLS if t.category == cat)
+            it = nav.add("cat", category_label(cat), cat, cat)
+            it.setToolTip(f"{n} tool{'s' if n != 1 else ''}")
+        nav.blockSignals(False)
+        nav.select(*self.current)
 
     def _badge(self, text, accent=True):
         self.update_btn.setText(text)
@@ -241,13 +393,17 @@ class Window(QMainWindow):
 
         return any(isinstance(p, ToolPage) and p.runbox.running for p in self.cache.values())
 
+    def _connect_page(self, page):
+        page.back.connect(self.go_home)
+        page.category.connect(self.show_category)
+
     def updates_page(self):
         page = self.cache.get("updates")
         if page is None:
             from .ui.updates_page import UpdatesPage
 
             page = UpdatesPage(busy_check=self.busy)
-            page.back.connect(self.go_home)
+            self._connect_page(page)
             page.available.connect(lambda rel: self._badge(f"Update available: {rel.version}"))
             if self.update_note:
                 page.say(*self.update_note)
@@ -257,9 +413,7 @@ class Window(QMainWindow):
 
     def open_updates(self):
         page = self.updates_page()
-        if self.pages.currentWidget() is self.home:
-            self._home_cat = self.home.category
-        self.pages.setCurrentWidget(page)
+        self._show(page, ("updates", None))
 
     def auto_check(self):
         from . import updater
@@ -281,28 +435,64 @@ class Window(QMainWindow):
 
         call(updater.check, on_done=done, on_error=lambda e: None)
 
+    def _show(self, page, current):
+        if self.pages.currentWidget() is self.home:
+            self._home_cat = self.home.category
+        self.pages.setCurrentWidget(page)
+        self.current = current
+        self.nav.select(*current)
+
     def focus_search(self):
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def _search_changed(self, text):
+        self.home.set_query(text)
+        if text.strip():
+            self.home.category = None
+            self.pages.setCurrentWidget(self.home)
+            self.current = ("search", None)
+            self.nav.select(*self.current)
+        elif self.pages.currentWidget() is self.home:
+            self.show_category(self.home.category)
+
+    def _open_first(self):
+        hits = self.home.matches()
+        if self.search.text().strip() and hits:
+            self.open_tool(hits[0].id)
+
+    def _escape(self):
+        if self.search.hasFocus() and self.search.text():
+            self.search.clear()
+            return
         self.go_home()
-        self.home.search.setFocus()
-        self.home.search.selectAll()
 
     def _nav(self, item, _prev):
         if item is None:
             return
-        self.home.search.clear()
-        self.home.set_category(item.data(Qt.UserRole))
+        kind, value = item.data(KIND), item.data(VALUE)
+        if kind == "tool":
+            self.open_tool(value)
+        elif kind == "cat":
+            self.show_category(value)
+        elif kind == "home":
+            self.show_category(None)
+
+    def show_category(self, cat):
+        if self.search.text():
+            self.search.blockSignals(True)
+            self.search.clear()
+            self.search.blockSignals(False)
+            self.home.query = ""
+        self.home.set_category(cat)
         self.pages.setCurrentWidget(self.home)
+        self._home_cat = cat
+        self.current = ("cat", cat) if cat else ("home", None)
+        self.nav.select(*self.current)
 
     def go_home(self):
         if self.pages.currentWidget() is not self.home:
-            self.pages.setCurrentWidget(self.home)
-            cat = getattr(self, "_home_cat", None)
-            self.nav.blockSignals(True)
-            for i in range(self.nav.count()):
-                if self.nav.item(i).data(Qt.UserRole) == cat:
-                    self.nav.setCurrentRow(i)
-            self.nav.blockSignals(False)
-            self.home.set_category(cat)
+            self.show_category(self._home_cat)
 
     def open_tool(self, tool_id):
         tool = BY_ID[tool_id]
@@ -320,20 +510,19 @@ class Window(QMainWindow):
                     page = ToolPage(tool)
             finally:
                 QApplication.restoreOverrideCursor()
-            page.back.connect(self.go_home)
+            self._connect_page(page)
             self.cache[tool_id] = page
             self.pages.addWidget(page)
-        if self.pages.currentWidget() is self.home:
-            self._home_cat = self.home.category
-        self.pages.setCurrentWidget(page)
-        page.activated()
-        self.nav.blockSignals(True)
-        for i in range(self.nav.count()):
-            if self.nav.item(i).data(Qt.UserRole) == tool.category:
-                self.nav.setCurrentRow(i)
-        self.nav.blockSignals(False)
+        if self.search.text():
+            self.search.blockSignals(True)
+            self.search.clear()
+            self.search.blockSignals(False)
+            self.home.set_query("")
         recent = [i for i in (SETTINGS.value("recent", []) or []) if i != tool_id]
         SETTINGS.setValue("recent", [tool_id] + recent[:7])
+        self._show(page, ("tool", tool_id))
+        self.rebuild_nav()
+        page.activated()
 
     def _cycle_theme(self):
         order = ["system", "light", "dark"]
@@ -342,10 +531,12 @@ class Window(QMainWindow):
         SETTINGS.setValue("theme", nxt)
         apply_theme(QApplication.instance())
         self._update_theme_btn()
-        for i in range(self.nav.count()):
-            if self.nav.item(i).data(Qt.UserRole) is None:
-                self.nav.item(i).setIcon(_dot_icon(theme.T["muted"]))
+        self.search_icon.setIcon(icon("search", theme.T["muted"]))
+        for b in (self.update_btn, self.theme_btn):
+            b.setIcon(icon(b.property("navicon"), theme.T["text"]))
+        refresh_icons(self)
         self.home.render()
+        self.nav.viewport().update()
 
     def _update_theme_btn(self):
         self.theme_btn.setText(f"Theme: {SETTINGS.value('theme', 'system').capitalize()}")
@@ -360,7 +551,7 @@ class Window(QMainWindow):
 
             return wb_core.threads()
 
-        call(load, on_done=lambda n: self.core_label.setText(f"v{__version__}  ·  Rust core on {n} threads"),
+        call(load, on_done=lambda n: self.core_label.setText(f"Version {__version__}  ·  Rust core on {n} threads"),
              on_error=lambda e: self.core_label.setText("Rust core missing: run build.ps1"))
 
 

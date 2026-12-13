@@ -10,7 +10,6 @@ AUDIO = [".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma", ".aif
 MEDIA = VIDEO + AUDIO
 
 CATEGORIES = ["PDF", "Images", "Media", "QR", "Security", "Color"]
-ACCENTS = {"PDF": "#e5484d", "Images": "#3e7bfa", "Media": "#8e4ec6", "QR": "#12a594", "Security": "#d97706", "Color": "#d6409f"}
 
 PAGES_OPT = Opt("pages", "Pages", "text", "", placeholder="All pages  (e.g. 1-3, 5, 8-)")
 QUALITY = Opt("quality", "Quality", "slider", 85, min=1, max=100)

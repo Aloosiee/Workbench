@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from ..jobs import Job, submit
-from .widgets import FileList, OptionsForm, OutputChooser, Results, RunBox, ToolFrame, panel, section
+from ..registry import IMG
+from .widgets import Card, FileList, OptionsForm, OutputChooser, Results, RunBox, ToolFrame
 
 
 class ToolPage(ToolFrame):
@@ -13,52 +12,38 @@ class ToolPage(ToolFrame):
         super().__init__(tool)
         spec = tool.spec
         self.spec = spec
-        row = QHBoxLayout()
-        row.setSpacing(18)
         noun = {"PDF": "PDFs", "Images": "images", "Media": "video or audio files"}.get(tool.category, "files")
+        icon = tool.category if tool.category in ("PDF", "Images", "Media") else "PDF"
         if spec.accepts and all(a in (".pdf",) for a in spec.accepts):
             noun = "PDFs" if spec.multiple else "a PDF"
+        elif spec.accepts and set(spec.accepts) <= set(IMG):
+            noun, icon = ("images" if spec.multiple else "an image"), "Images"
         elif tool.id == "pdf-office":
             noun = "documents"
-        self.files = FileList(spec.accepts, spec.multiple, spec.reorderable, noun)
+        self.files = FileList(spec.accepts, spec.multiple, spec.reorderable, noun, icon=icon)
         self.files.changed.connect(self._files_changed)
-        row.addWidget(self.files, 1)
-
-        side = panel()
-        side.setFixedWidth(340)
-        sv = QVBoxLayout(side)
-        sv.setContentsMargins(18, 18, 18, 18)
-        sv.setSpacing(10)
+        self.drop_target = self.files
+        col = self.cards()
+        col.addWidget(self.files)
         self.form = OptionsForm(spec.options)
         if spec.options:
-            sv.addWidget(section("Options"))
-            sv.addWidget(self.form)
-            sv.addSpacing(6)
-        sv.addWidget(section("Save to"))
+            col.addSpacing(20)
+            opts = Card("options", "Options")
+            opts.body(margins=(52, 0, 16, 16)).addWidget(self.form)
+            col.addWidget(opts)
+        col.addSpacing(20 if not spec.options else 0)
+        save = Card("folder", "Save to")
         self.out = OutputChooser()
-        sv.addWidget(self.out)
-        sv.addSpacing(6)
+        self.out.setFixedWidth(280)
+        save.add_right(self.out)
+        col.addWidget(save)
         self.runbox = RunBox(spec.action)
         self.runbox.run.connect(self.start)
         self.runbox.cancel.connect(self.stop)
-        sv.addWidget(self.runbox)
+        col.addWidget(self.runbox)
         self.results = Results()
-        sv.addWidget(self.results)
-        sv.addStretch(1)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setFixedWidth(352)
-        holder = QWidget()
-        hv = QVBoxLayout(holder)
-        hv.setContentsMargins(0, 0, 12, 0)
-        hv.addWidget(side)
-        hv.addStretch(1)
-        scroll.setWidget(holder)
-        row.addWidget(scroll)
-        self.body.addLayout(row, 1)
+        col.addWidget(self.results)
+        col.addStretch(1)
 
         self.job = None
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.start)

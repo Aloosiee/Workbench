@@ -103,7 +103,7 @@ class OrganizePage(ToolFrame):
 
         holder = QWidget()
         self.stack = QStackedLayout(holder)
-        self.zone = DropZone("Drop a PDF here", "Pages show up as thumbnails. Drag them into a new order,\nselect several with Ctrl or Shift, then rotate or delete.")
+        self.zone = DropZone("Drop a PDF here", "Pages show up as thumbnails. Drag them into a new order, select several with Ctrl or Shift, then rotate or delete.")
         self.zone.clicked.connect(self.browse)
         self.thumbs = Thumbs()
         self.stack.addWidget(self.zone)

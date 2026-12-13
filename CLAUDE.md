@@ -6,7 +6,7 @@ Stack: PySide6 (Qt widgets, Fusion style plus the stylesheet in `workbench/ui/th
 
 ## Current work
 
-The next task is an interface redesign. Read @docs/redesign.md before changing any UI. The owner has not yet answered its open questions, so ask them before building.
+Interface redesign, direction C (Windows 11 style with Pinned and Recent in the side panel). The owner has answered the open questions and approved C. Read @docs/redesign.md before changing any UI: it records the decisions, what is built and what is left.
 
 ## Commands (Windows, PowerShell)
 

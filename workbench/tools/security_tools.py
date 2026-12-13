@@ -277,7 +277,7 @@ class HashPage(ToolFrame):
         fv = QVBoxLayout(fw)
         fv.setContentsMargins(0, 12, 0, 0)
         fv.setSpacing(10)
-        self.files = FileList([], multiple=True, noun="any files")
+        self.files = FileList([], multiple=True, noun="files")
         self.files.setMaximumHeight(200)
         self.files.changed.connect(lambda f: self.hash_btn.setEnabled(bool(f)))
         fv.addWidget(self.files)
