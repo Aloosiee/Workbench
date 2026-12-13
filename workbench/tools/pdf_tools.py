@@ -102,6 +102,8 @@ class OrganizePage(ToolFrame):
         self.save_btn.clicked.connect(self.save)
         bar.addWidget(self.save_btn)
         self.body.addLayout(bar)
+        self.commands = [(b, b.text(), b.toolTip()) for b in (self.open_btn, self.rl, self.rr, self.dup, self.rev, self.dl, self.reset)]
+        self.compact = False
 
         holder = QFrame()
         holder.setObjectName("Card")
@@ -117,6 +119,23 @@ class OrganizePage(ToolFrame):
         self.setAcceptDrops(True)
         self.thumbs.setAcceptDrops(True)
         QShortcut(QKeySequence.Delete, self.thumbs, activated=self.delete)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit_commands()
+
+    def _fit_commands(self):
+        if not hasattr(self, "full_width"):
+            self.full_width = sum(b.sizeHint().width() + 2 for b, _, _ in self.commands) + 6
+        m = self.layout().contentsMargins()
+        room = self.width() - m.left() - m.right() - self.save_btn.sizeHint().width() - 24
+        compact = self.full_width > room
+        if compact == self.compact:
+            return
+        self.compact = compact
+        for b, text, tip in self.commands:
+            b.setText("" if compact else text)
+            b.setToolTip(f"{text} ({tip})" if compact and tip else text if compact else tip)
         QShortcut(QKeySequence("Ctrl+L"), self, activated=lambda: self.rotate(-90))
         QShortcut(QKeySequence("Ctrl+R"), self, activated=lambda: self.rotate(90))
         QShortcut(QKeySequence("Ctrl+S"), self, activated=self.save)

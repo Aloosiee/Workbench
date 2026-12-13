@@ -241,8 +241,7 @@ class HashPage(ToolFrame):
         self.core = wb_core
         col = self.cards()
         algos = Card("Security", "Algorithms")
-        top = QHBoxLayout()
-        top.setSpacing(16)
+        top = FlowLayout(spacing=16)
         algos.body(spacing=8).addLayout(top)
         self.algos = {}
         for key, name in ALGOS:
@@ -251,7 +250,6 @@ class HashPage(ToolFrame):
             c.toggled.connect(self._update_text)
             self.algos[key] = c
             top.addWidget(c)
-        top.addStretch()
         col.addWidget(algos)
         verify = Card("search", "Verify", "Paste the hash you expect. Matching results are highlighted.")
         cmp_row = QHBoxLayout()
@@ -323,6 +321,7 @@ class HashPage(ToolFrame):
         t.setShowGrid(False)
         t.setWordWrap(False)
         hh = t.horizontalHeader()
+        hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         for i in range(len(cols) - 1):
             hh.setSectionResizeMode(i, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(len(cols) - 1, QHeaderView.Stretch)

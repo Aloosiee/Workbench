@@ -6,10 +6,11 @@ import time
 T0 = time.perf_counter()
 
 from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QShortcut
+from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-    QPushButton, QScrollArea, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QStackedWidget, QStyle, QStyledItemDelegate, QStyleOptionButton, QStylePainter, QToolButton, QVBoxLayout,
+    QWidget,
 )
 
 from . import __version__
@@ -175,6 +176,25 @@ class Home(QWidget):
         self.scroll.setWidget(content)
 
 
+class NavButton(QPushButton):
+    ICON_X = 12
+    TEXT_X = 42
+
+    def paintEvent(self, e):
+        p = QStylePainter(self)
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        opt.text = ""
+        opt.icon = QIcon()
+        p.drawControl(QStyle.CE_PushButton, opt)
+        r = self.rect().adjusted(4, 0, -4, 0)
+        if not self.icon().isNull():
+            p.drawPixmap(QRect(r.left() + self.ICON_X, r.center().y() - 8, 16, 16), self.icon().pixmap(16, 16))
+        p.setPen(self.palette().color(QPalette.ButtonText))
+        text = p.fontMetrics().elidedText(self.text(), Qt.ElideRight, r.width() - self.TEXT_X - 8)
+        p.drawText(QRect(r.left() + self.TEXT_X, r.top(), r.width() - self.TEXT_X, r.height()), Qt.AlignLeft | Qt.AlignVCenter, text)
+
+
 class NavDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
         kind = index.data(KIND)
@@ -196,14 +216,14 @@ class NavDelegate(QStyledItemDelegate):
             f.setWeight(QFont.DemiBold)
             p.setFont(f)
             p.setPen(QColor(T["muted"]))
-            p.drawText(QRect(r.left() + 12, r.top(), r.width() - 12, r.height() - 3), Qt.AlignLeft | Qt.AlignBottom, index.data(Qt.DisplayRole))
+            p.drawText(QRect(r.left() + NavButton.ICON_X, r.top(), r.width() - NavButton.ICON_X, r.height() - 3), Qt.AlignLeft | Qt.AlignBottom, index.data(Qt.DisplayRole))
             p.restore()
             return
         if kind == "hint":
             f.setPixelSize(12)
             p.setFont(f)
             p.setPen(QColor(T["muted"]))
-            p.drawText(QRect(r.left() + 42, r.top(), r.width() - 42, r.height()), Qt.AlignLeft | Qt.AlignVCenter, index.data(Qt.DisplayRole))
+            p.drawText(QRect(r.left() + NavButton.TEXT_X, r.top(), r.width() - NavButton.TEXT_X, r.height()), Qt.AlignLeft | Qt.AlignVCenter, index.data(Qt.DisplayRole))
             p.restore()
             return
         selected = bool(option.state & QStyle.State_Selected)
@@ -216,11 +236,11 @@ class NavDelegate(QStyledItemDelegate):
             p.drawRoundedRect(QRect(r.left(), r.center().y() - 8, 3, 16), 1.5, 1.5)
         name = index.data(Qt.DecorationRole)
         if name:
-            p.drawPixmap(QRect(r.left() + 12, r.center().y() - 8, 16, 16), pixmap(name, T["text"], 16))
+            p.drawPixmap(QRect(r.left() + NavButton.ICON_X, r.center().y() - 8, 16, 16), pixmap(name, T["text"], 16))
         p.setFont(f)
         p.setPen(QColor(T["text"]))
         text = p.fontMetrics().elidedText(index.data(Qt.DisplayRole), Qt.ElideRight, r.width() - 52)
-        p.drawText(QRect(r.left() + 42, r.top(), r.width() - 48, r.height()), Qt.AlignLeft | Qt.AlignVCenter, text)
+        p.drawText(QRect(r.left() + NavButton.TEXT_X, r.top(), r.width() - 48, r.height()), Qt.AlignLeft | Qt.AlignVCenter, text)
         p.restore()
 
 
@@ -348,7 +368,7 @@ class Window(QMainWindow):
             self.home.setFocus()
 
     def _foot_button(self, text, icon_name):
-        b = QPushButton(text)
+        b = NavButton(text)
         b.setObjectName("NavFoot")
         b.setProperty("flat", True)
         b.setProperty("navicon", icon_name)

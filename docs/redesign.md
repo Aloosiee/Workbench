@@ -85,6 +85,14 @@ Third pass: preview panes. The owner asked for a preview on every page that need
 
 Released as 0.5.0.
 
+Alignment fixes after 0.5.1:
+
+- The settings column next to a preview pane can no longer be squeezed below its content's width. It used to clip the file-list buttons, the Save to box and the primary button at the default window size.
+- The stylesheet no longer sets `min-width: 0` on flat buttons or `min-height` on multi-line text boxes. Those values overrode the sizes set in code and let layouts crush the widgets.
+- The Updates and Theme entries line up with the nav items above them. Table headers are left-aligned over their columns.
+- QR uses the shared side-pane layout, so its preview moves under the Content card in narrow windows. Organize PDF's command bar shows only icons when the labels don't fit. The Hash algorithm checkboxes wrap.
+- `test_every_tool_fits_without_clipping` opens every tool at 900 and 1180 px and fails if any layout or scroll area is narrower than its content. `tests/conftest.py` points offscreen Qt at the Windows fonts so these measurements match the real app.
+
 Still to do:
 
 - Possibly follow the Windows accent color instead of the fixed default blue, and try Mica.

@@ -6,7 +6,7 @@ from urllib.parse import quote
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox,
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox,
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -44,19 +44,13 @@ def email(to, subject, body):
 
 
 class QrPage(ToolFrame):
+    SIDE_STRETCH = (1, 1)
     KINDS = ["Link or text", "Wi-Fi", "Contact card", "Email", "Phone call", "SMS", "Location"]
 
     def __init__(self, tool):
         super().__init__(tool)
         self.timer = QTimer(self, singleShot=True, interval=60)
         self.timer.timeout.connect(self.render)
-        row = QHBoxLayout()
-        row.setSpacing(16)
-        holder = QWidget()
-        holder.setObjectName("PageBody")
-        cards = QVBoxLayout(holder)
-        cards.setContentsMargins(0, 0, 8, 0)
-        cards.setSpacing(4)
         content = Card("QR", "Content")
         self.kind = QComboBox()
         self.kind.addItems(self.KINDS)
@@ -69,7 +63,6 @@ class QrPage(ToolFrame):
         lv.addWidget(self.forms)
         self.kind.currentIndexChanged.connect(self._kind)
         self._kind(0)
-        cards.addWidget(content)
         style_card = Card("options", "Style")
         style = QFormLayout()
         style.setVerticalSpacing(8)
@@ -93,16 +86,6 @@ class QrPage(ToolFrame):
         style.addRow("Foreground", self.dark)
         style.addRow("Background", self.light)
         style_card.body(margins=(16, 0, 16, 16)).addLayout(style)
-        cards.addWidget(style_card)
-        cards.addStretch(1)
-        left = QScrollArea()
-        left.setObjectName("PageScroll")
-        left.setWidgetResizable(True)
-        left.setFrameShape(QFrame.NoFrame)
-        left.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        left.setFixedWidth(440)
-        left.setWidget(holder)
-        row.addWidget(left)
 
         preview_card = QFrame()
         preview_card.setObjectName("Card")
@@ -128,8 +111,10 @@ class QrPage(ToolFrame):
             btns.addWidget(b)
         btns.addStretch()
         right.addLayout(btns)
-        row.addWidget(preview_card, 1)
-        self.body.addLayout(row, 1)
+        cards = self.cards(side=preview_card)
+        cards.addWidget(content)
+        cards.addWidget(style_card)
+        cards.addStretch(1)
 
         for w in (self.ec, self.size, self.border):
             (w.currentIndexChanged if isinstance(w, QComboBox) else w.valueChanged).connect(self.schedule)

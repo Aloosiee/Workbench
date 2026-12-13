@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from .. import jobs
@@ -42,6 +42,18 @@ class Shot(QLabel):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self._fit()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        pm = self.pixmap()
+        if pm.isNull():
+            return
+        size = pm.deviceIndependentSize().toSize()
+        r = QRect(0, 0, size.width(), size.height())
+        r.moveCenter(self.rect().center())
+        p = QPainter(self)
+        p.setPen(QColor(theme.T["border"]))
+        p.drawRect(r.adjusted(0, 0, -1, -1))
 
     def _fit(self):
         if not self._pm or self._pm.isNull():
@@ -108,6 +120,7 @@ class PreviewPane(QFrame):
         head.addStretch(1)
         self.pick = QComboBox()
         self.pick.setMaximumWidth(220)
+        self.pick.hide()
         self.pick.currentIndexChanged.connect(lambda *_: self._reset_page())
         head.addWidget(self.pick)
         self.prev = QToolButton(text="‹", toolTip="Previous page", autoRaise=True)

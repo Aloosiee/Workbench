@@ -509,17 +509,19 @@ class FileList(QWidget):
 class ColorButton(QPushButton):
     changed = Signal(str)
 
-    def __init__(self, value="#000000"):
+    def __init__(self, value="#000000", caption=None):
         super().__init__()
+        self.caption = caption
         self.setCursor(Qt.PointingHandCursor)
         self.clicked.connect(self.pick)
         self.set(value)
 
     def set(self, value):
         self._v = value
-        self.setText(value)
+        self.setText(self.caption or value)
         fg = "#000" if QColor(value).lightness() > 140 else "#fff"
-        self.setStyleSheet(f"QPushButton {{ background: {value}; color: {fg}; border: 1px solid {theme.T['border_strong']}; font-family: Consolas, monospace; }}")
+        font = "" if self.caption else "font-family: Consolas, monospace;"
+        self.setStyleSheet(f"QPushButton {{ background: {value}; color: {fg}; border: 1px solid {theme.T['border_strong']}; {font} }}")
         self.changed.emit(value)
 
     def value(self):
@@ -867,6 +869,24 @@ def category_label(cat):
     return CATEGORY_LABELS.get(cat, cat)
 
 
+class ColumnScroll(QScrollArea):
+    def setWidget(self, w):
+        super().setWidget(w)
+        w.installEventFilter(self)
+
+    def eventFilter(self, obj, e):
+        if obj is self.widget() and e.type() == QEvent.LayoutRequest:
+            self.updateGeometry()
+        return super().eventFilter(obj, e)
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        w = self.widget()
+        if w is None:
+            return hint
+        return QSize(w.minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width(), hint.height())
+
+
 class ToolFrame(QWidget):
     back = Signal()
     category = Signal(str)
@@ -874,6 +894,7 @@ class ToolFrame(QWidget):
     SIDE_COLUMN = 520
     SPLIT_MIN = 860
     NARROW_SIDE_H = 440
+    SIDE_STRETCH = (5, 6)
 
     def __init__(self, tool):
         super().__init__()
@@ -907,7 +928,7 @@ class ToolFrame(QWidget):
         outer.addLayout(self.body, 1)
 
     def cards(self, spacing=4, side=None):
-        scroll = QScrollArea()
+        scroll = ColumnScroll()
         scroll.setObjectName("PageScroll")
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -924,6 +945,7 @@ class ToolFrame(QWidget):
         row.addWidget(column, 1)
         row.addStretch(0)
         scroll.setWidget(holder)
+        self.scroll = scroll
         self.column = column
         self.column_layout = v
         if side is None:
@@ -932,7 +954,7 @@ class ToolFrame(QWidget):
         column.setMaximumWidth(self.SIDE_COLUMN)
         split = QHBoxLayout()
         split.setSpacing(16)
-        split.addWidget(scroll, 5)
+        split.addWidget(scroll, self.SIDE_STRETCH[0])
         self.split = split
         self.side = side
         self.body.addLayout(split, 1)
@@ -950,13 +972,15 @@ class ToolFrame(QWidget):
             self.column_layout.removeWidget(self.side)
             self.side.setMinimumHeight(0)
             self.side.setMaximumHeight(16777215)
-            self.split.addWidget(self.side, 6)
+            self.split.addWidget(self.side, self.SIDE_STRETCH[1])
             self.column.setMaximumWidth(self.SIDE_COLUMN)
+            self.scroll.setMaximumWidth(self.SIDE_COLUMN + 12 + self.scroll.verticalScrollBar().sizeHint().width())
         else:
             self.split.removeWidget(self.side)
             self.side.setFixedHeight(self.NARROW_SIDE_H)
             self.column_layout.insertWidget(self.side_slot(), self.side)
             self.column.setMaximumWidth(self.MAX_WIDTH)
+            self.scroll.setMaximumWidth(16777215)
         self.side.show()
 
     def resizeEvent(self, e):

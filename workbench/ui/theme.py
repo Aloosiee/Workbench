@@ -42,8 +42,9 @@ QLabel#CoreInfo {{ color: {muted}; font-size: 12px; padding: 0 12px; }}
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {{
     background: {surface}; border: 1px solid {border}; border-bottom: 1px solid {control_bottom}; border-radius: 4px; padding: 5px 10px;
-    selection-background-color: {accent}; selection-color: {on_accent}; min-height: 20px;
+    selection-background-color: {accent}; selection-color: {on_accent};
 }}
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{ min-height: 20px; }}
 QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover {{ background: {surface2}; }}
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-bottom: 2px solid {accent}; background: {surface}; }}
 QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {{ color: {disabled}; border-bottom-color: {border}; }}
@@ -67,7 +68,7 @@ QPushButton:disabled {{ color: {disabled}; background: {surface}; border-color: 
 QPushButton[primary="true"] {{ background: {accent}; color: {on_accent}; border: 1px solid {accent}; padding: 5px 20px; min-width: 96px; }}
 QPushButton[primary="true"]:hover {{ background: {accent_hover}; border-color: {accent_hover}; }}
 QPushButton[primary="true"]:disabled {{ background: {border_strong}; border-color: {border_strong}; color: {disabled}; }}
-QPushButton[flat="true"] {{ background: transparent; border: none; color: {text}; padding: 5px 10px; min-width: 0; }}
+QPushButton[flat="true"] {{ background: transparent; border: none; color: {text}; padding: 5px 10px; }}
 QPushButton[flat="true"]:hover {{ background: {hover}; }}
 QPushButton[danger="true"] {{ color: {danger}; }}
 QPushButton#Crumb {{ background: transparent; border: none; padding: 0; color: {muted}; font-family: {display}; font-size: 28px; font-weight: 600; min-height: 0; }}
@@ -102,6 +103,7 @@ QLabel[role="help"] {{ color: {muted}; font-size: 12px; }}
 QLabel[role="caption"] {{ color: {muted}; font-size: 12px; }}
 
 QListWidget#Files, QTreeWidget, QTableWidget, QListWidget#Results {{ background: {surface}; border: 1px solid {border}; border-radius: 4px; outline: none; alternate-background-color: {surface2}; }}
+QTableWidget::item {{ padding: 0 4px; }}
 QListWidget#Files {{ border: none; border-top: 1px solid {border}; border-radius: 0; }}
 QListWidget#Files::item, QListWidget#Results::item {{ padding: 6px 8px; border-bottom: 1px solid {border}; }}
 QListWidget#Files::item:selected, QListWidget#Results::item:selected, QTableWidget::item:selected {{ background: {accent_soft}; color: {text}; }}
@@ -109,6 +111,8 @@ QListWidget#Thumbs {{ background: transparent; border: none; outline: none; }}
 QListWidget#Thumbs::item {{ border: 2px solid transparent; border-radius: 4px; padding: 6px; color: {muted}; }}
 QListWidget#Thumbs::item:selected {{ border-color: {accent}; background: {accent_soft}; color: {text}; }}
 QHeaderView::section {{ background: {surface}; border: none; border-bottom: 1px solid {border}; padding: 6px 8px; font-weight: 600; color: {muted}; }}
+
+QLabel#PreviewTile {{ border: 1px solid {border}; }}
 
 QProgressBar {{ background: {border}; border: none; border-radius: 2px; height: 4px; max-height: 4px; }}
 QProgressBar::chunk {{ background: {accent}; border-radius: 2px; }}

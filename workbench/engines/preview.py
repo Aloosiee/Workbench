@@ -78,7 +78,7 @@ def _pdf(tool_id, files, path, o, page, width):
                 seq.append(item(_page_png(d[0], THUMB_W), f"{Path(f).name}\n{d.page_count} page{'s' if d.page_count != 1 else ''}"))
         for f in files[MAX_THUMBS:]:
             total += P.page_count(f)
-        return result(seq, f"{len(files)} files in this order  ·  {total} pages in total", big=False)
+        return result(seq, f"{len(files)} file{'s' if len(files) != 1 else ''} in this order  ·  {total} page{'s' if total != 1 else ''} in total", big=False)
 
     if tool_id == "pdf-unlock":
         doc = pymupdf.open(path)

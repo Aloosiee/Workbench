@@ -170,3 +170,8 @@ def test_audio_previews_draw_waveforms(files):
     assert len(trim["items"]) == 1
     assert render("med-mute", [song])["role"] == "error"
     assert "Audio only, MP3" in render("med-audio", [files["clip"]], options={"fmt": "mp3"})["caption"]
+
+
+def test_merge_caption_uses_singular_for_one(files):
+    one = make_pdf(files["dir"] / "one.pdf", pages=1)
+    assert render("pdf-merge", [one])["caption"].startswith("1 file in this order") and "1 page in total" in render("pdf-merge", [one])["caption"]

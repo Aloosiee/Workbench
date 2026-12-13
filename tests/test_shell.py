@@ -191,3 +191,119 @@ def test_preview_moves_into_column_on_narrow_windows(app, window):
 def test_office_to_pdf_has_no_preview(window):
     window.open_tool("pdf-office")
     assert window.pages.currentWidget().preview is None
+
+
+def overflowing(page):
+    from PySide6.QtWidgets import QScrollArea, QWidget
+
+    bad = []
+    for w in page.findChildren(QWidget):
+        if w.isVisible() and w.layout() is not None and w.layout().minimumSize().width() > w.width() + 1:
+            bad.append(f"{type(w).__name__}#{w.objectName()} needs {w.layout().minimumSize().width()}, has {w.width()}")
+    for s in page.findChildren(QScrollArea):
+        if s.isVisible() and s.widget() is not None and s.widget().width() > s.viewport().width() + 1:
+            bad.append(f"scroll content {s.widget().width()} wider than {s.viewport().width()}")
+    return bad
+
+
+@pytest.mark.parametrize("width", [900, 1180])
+def test_every_tool_fits_without_clipping(app, window, tmp_path, width):
+    from PIL import Image
+
+    from tests.test_engines import make_pdf
+    from workbench.registry import TOOLS
+
+    pdf_path = make_pdf(tmp_path / "doc.pdf", pages=1)
+    img = tmp_path / "pic.png"
+    Image.new("RGB", (64, 48), "white").save(img)
+    window.resize(width, 760)
+    problems = {}
+    for t in TOOLS:
+        window.open_tool(t.id)
+        page = window.pages.currentWidget()
+        files = getattr(page, "files", None)
+        if hasattr(files, "add"):
+            files.add([pdf_path, str(img)])
+        for _ in range(5):
+            app.processEvents()
+        bad = overflowing(page)
+        if bad:
+            problems[t.id] = bad
+    assert not problems
+
+
+def test_file_list_buttons_keep_their_text_next_to_preview(app, window, tmp_path):
+    from tests.test_engines import make_pdf
+
+    window.resize(1180, 760)
+    window.open_tool("pdf-merge")
+    page = window.pages.currentWidget()
+    page.files.add([make_pdf(tmp_path / "a.pdf", pages=1), make_pdf(tmp_path / "b.pdf", pages=1)])
+    QTest.qWait(50)
+    assert page.side_wide
+    for b in (page.files.sort_btn, page.files.add_btn, page.files.rm_btn, page.files.clear_btn):
+        assert b.width() >= b.sizeHint().width()
+    btn = page.runbox.btn
+    assert btn.mapTo(page.scroll.viewport(), btn.rect().topRight()).x() < page.scroll.viewport().width()
+
+
+def test_side_panel_footer_lines_up_with_nav(window):
+    from workbench.app import NavButton
+
+    assert isinstance(window.update_btn, NavButton) and isinstance(window.theme_btn, NavButton)
+    assert window.update_btn.mapTo(window, window.update_btn.rect().topLeft()).x() == window.nav.mapTo(window, window.nav.rect().topLeft()).x()
+
+
+def test_preview_file_picker_hidden_until_several_files(app, window, tmp_path):
+    from tests.test_engines import make_pdf
+
+    window.open_tool("pdf-rotate")
+    pane = window.pages.currentWidget().preview
+    assert not pane.pick.isVisibleTo(pane)
+    pane.set_files([make_pdf(tmp_path / "a.pdf", pages=1), make_pdf(tmp_path / "b.pdf", pages=1)])
+    assert pane.pick.isVisibleTo(pane)
+
+
+def test_table_headers_align_left(window):
+    window.open_tool("sec-hash")
+    page = window.pages.currentWidget()
+    assert page.text_out.horizontalHeader().defaultAlignment() & Qt.AlignLeft
+    window.open_tool("img-exif")
+    assert window.pages.currentWidget().table.horizontalHeader().defaultAlignment() & Qt.AlignLeft
+
+
+def test_color_pick_button_keeps_its_caption(window):
+    window.open_tool("color")
+    picker = window.pages.currentWidget().picker
+    picker.set("#123456")
+    assert picker.text() == "Pick…" and picker.value() == "#123456"
+    assert "monospace" not in picker.styleSheet()
+
+
+def test_organize_commands_drop_labels_when_narrow(app, window):
+    window.open_tool("pdf-organize")
+    page = window.pages.currentWidget()
+    window.resize(1400, 760)
+    app.processEvents()
+    assert page.rl.text() == "Rotate left"
+    window.resize(900, 760)
+    app.processEvents()
+    assert page.rl.text() == "" and page.rl.toolTip() == "Rotate left (Ctrl+L)"
+    assert page.dup.toolTip() == "Duplicate"
+    window.resize(1400, 760)
+    app.processEvents()
+    assert page.rl.text() == "Rotate left" and page.rl.toolTip() == "Ctrl+L"
+
+
+def test_qr_preview_moves_under_content_when_narrow(app, window):
+    from PySide6.QtWidgets import QPlainTextEdit
+
+    window.open_tool("qr")
+    page = window.pages.currentWidget()
+    window.resize(1400, 760)
+    app.processEvents()
+    assert page.side_wide
+    window.resize(900, 760)
+    app.processEvents()
+    assert not page.side_wide and page.column_layout.indexOf(page.side) == 1
+    assert page.forms.currentWidget().findChild(QPlainTextEdit).height() == 90
