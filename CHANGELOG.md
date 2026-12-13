@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 (2026-12-13)
+
+- Fixed: 0.5.0 closed with an error ("name 'QTimer' is not defined") as soon as it started. Each release is now checked by launching the packaged app and waiting for its window. 0.5.0 can't open, so its in-app updater can't install this fix: download WorkbenchSetup-0.5.1.exe from the releases page and run it.
+
 ## 0.5.0 (2026-12-13)
 
 - New interface in the Windows 11 style. The side panel has search, Home, Pinned, Recent and the tool categories. Home lists every tool as a plain row; hover a row and click the pin to keep it in the side panel. Recent shows tools you used lately that aren't pinned.

@@ -56,6 +56,15 @@ jobs:
           Get-Content "$env:TEMP\workbench-report.txt"
           if ($p.ExitCode -ne 0) { exit 1 }
 
+      - name: Launch packaged app
+        run: |
+          Remove-Item "$env:TEMP\workbench-report.txt" -ErrorAction SilentlyContinue
+          $p = Start-Process "dist\Workbench\Workbench.exe" -ArgumentList "--startup-time" -PassThru
+          if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; Write-Output "The app did not open its window within 90 s"; exit 1 }
+          $report = Get-Content "$env:TEMP\workbench-report.txt" -ErrorAction SilentlyContinue
+          Write-Output $report
+          if ($p.ExitCode -ne 0 -or -not ($report -match "window shown")) { exit 1 }
+
       - name: Build installer
         run: |
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
