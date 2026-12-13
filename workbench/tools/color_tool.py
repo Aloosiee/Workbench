@@ -5,7 +5,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from ..engines import color as C
-from ..ui.widgets import ColorButton, ToolFrame, button, label, panel, repolish, section
+from ..ui.widgets import Card, ColorButton, ToolFrame, button, label, repolish, section
 
 
 class Swatch(QFrame):
@@ -19,7 +19,7 @@ class Swatch(QFrame):
 
     def set(self, hexv):
         self.value = hexv
-        self.setStyleSheet(f"background: {hexv}; border-radius: 8px; border: 1px solid rgba(0,0,0,0.08);")
+        self.setStyleSheet(f"background: {hexv}; border-radius: 4px; border: 1px solid rgba(0,0,0,0.08);")
         self.setToolTip(hexv)
 
     def mousePressEvent(self, e):
@@ -30,22 +30,17 @@ class Swatch(QFrame):
 class ColorPage(ToolFrame):
     def __init__(self, tool):
         super().__init__(tool)
-        row = QHBoxLayout()
-        row.setSpacing(18)
-
-        left = panel()
-        lv = QVBoxLayout(left)
-        lv.setContentsMargins(18, 18, 18, 18)
-        lv.setSpacing(10)
-        lv.addWidget(section("Color"))
-        self.swatch = Swatch(120)
+        col = self.cards()
+        left = Card("Color", "Color", "Type a value in any format, or pick one.")
+        lv = left.body(spacing=10)
+        self.swatch = Swatch(96)
         lv.addWidget(self.swatch)
         inp = QHBoxLayout()
-        self.input = QLineEdit("#2f6fed")
+        self.input = QLineEdit("#005fb8")
         self.input.setProperty("mono", True)
         self.input.setPlaceholderText("#hex, rgb(), hsl() or oklch()")
         self.input.textChanged.connect(self._parse)
-        self.picker = ColorButton("#2f6fed")
+        self.picker = ColorButton("#005fb8")
         self.picker.setText("Pick…")
         self.picker.changed.connect(lambda v: self.input.setText(v))
         inp.addWidget(self.input, 1)
@@ -68,7 +63,7 @@ class ColorPage(ToolFrame):
             self.rows[name] = e
         lv.addLayout(grid)
         lv.addSpacing(6)
-        lv.addWidget(section("Shades (OKLCH lightness)"))
+        lv.addWidget(section("Shades by OKLCH lightness"))
         shades = QHBoxLayout()
         shades.setSpacing(4)
         self.shades = []
@@ -78,14 +73,10 @@ class ColorPage(ToolFrame):
             shades.addWidget(s)
         lv.addLayout(shades)
         lv.addWidget(label("Click a shade to use it.", "help"))
-        lv.addStretch(1)
-        row.addWidget(left, 1)
+        col.addWidget(left)
 
-        right = panel()
-        rv = QVBoxLayout(right)
-        rv.setContentsMargins(18, 18, 18, 18)
-        rv.setSpacing(10)
-        rv.addWidget(section("Contrast checker (WCAG 2)"))
+        right = Card("theme", "Contrast", "Checks a text and background pair against WCAG 2.")
+        rv = right.body(spacing=10)
         pick = QHBoxLayout()
         self.fg = ColorButton("#1b1b1f")
         self.bg = ColorButton("#ffffff")
@@ -124,9 +115,8 @@ class ColorPage(ToolFrame):
             self.badges[key] = l
         rv.addLayout(badges)
         rv.addWidget(label("Normal text needs 4.5:1 for AA and 7:1 for AAA. Large text (24 px, or 18.7 px bold) needs 3:1 and 4.5:1.", "help", wrap=True))
-        rv.addStretch(1)
-        row.addWidget(right, 1)
-        self.body.addLayout(row, 1)
+        col.addWidget(right)
+        col.addStretch(1)
         self._parse()
         self._contrast()
 
@@ -160,7 +150,7 @@ class ColorPage(ToolFrame):
     def _contrast(self, *_):
         fg, bg = C.parse(self.fg.value()), C.parse(self.bg.value())
         r = C.contrast(fg, bg)
-        self.sample.setStyleSheet(f"QFrame#Sample {{ background: {self.bg.value()}; border-radius: 8px; border: 1px solid rgba(0,0,0,0.08); }}")
+        self.sample.setStyleSheet(f"QFrame#Sample {{ background: {self.bg.value()}; border-radius: 4px; border: 1px solid rgba(0,0,0,0.08); }}")
         self.big.setStyleSheet(f"color: {self.fg.value()}; font-size: 24px; background: transparent;")
         self.small.setStyleSheet(f"color: {self.fg.value()}; font-size: 14px; background: transparent;")
         self.ratio.setText(f"{r:.2f} : 1")

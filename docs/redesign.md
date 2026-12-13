@@ -67,11 +67,28 @@ First pass, built and checked on Windows (light and dark at 100%, light at 150%)
 - Tool pages: breadcrumb header; files can be dropped anywhere on the page. Generic tools (`ToolPage`) and Compress PDF use the card column.
 - Compress PDF: the Target size / Advanced tabs are replaced by a Target size card and an "Image settings" card that expands. The preset picks the mode: "From target size" uses the target, any other preset or a hand edit uses the image settings. While on "From target size", the image settings follow the target.
 
+Second pass: the custom pages.
+
+- Updates, Color, EXIF viewer, password, hash: the card column. Updates' status line is the version card's subtitle.
+- QR: settings cards on the left, the preview in its own card on the right, so the code stays visible while editing.
+- Redact: an options card above the two text panes, which keep the full width.
+- Organize PDF: a command bar of flat buttons with icons, and the thumbnails in a card. It stays a full-width workspace.
+- Single-file lists offer "Choose another" instead of "Add files" and "Clear".
+
+Third pass: preview panes. The owner asked for a preview on every page that needs one and chose a live result (the file with the current settings applied), placed right of the settings, for the PDF, image and media tools.
+
+- `workbench/engines/preview.py` renders a result for each generic tool and returns PNG bytes, captions and notes. It reuses the engines' own helpers (`stamp_watermark`, `stamp_number`, `split_groups`, `reorder_sequence`, `add_image_page`), so the preview can't drift from what the job does. Image tools run the real engine on the one selected file in a temporary folder and report the real size and file size. Media previews are ffmpeg frames and `showwavespic` waveforms.
+- `workbench/ui/preview_pane.py` debounces changes by 250 ms, renders on a thread and drops stale results. A single page or image fills the pane; page lists, frames and waveforms are tiles. Paged results get page arrows and a file picker when several files are added.
+- `ToolFrame.cards(side=...)` puts the pane right of a 520 px settings column. Below 860 px of page width it moves into the column under the file list.
+- Office to PDF has no preview. Compress PDF keeps its size estimate instead of a picture.
+- Checked: light and dark at 100%, dark at 150%, and a 960 px window.
+
+Released as 0.5.0.
+
 Still to do:
 
-- Rework the custom pages (Organize PDF, EXIF viewer, QR, password, hash, redact, color, Updates) into the card layout. They use the new theme but keep their old layouts.
-- Check dark mode at 150%.
 - Possibly follow the Windows accent color instead of the fixed default blue, and try Mica.
+- Compress PDF could show one page at the chosen image settings.
 
 ## Working method
 

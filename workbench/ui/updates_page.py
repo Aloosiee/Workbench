@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QHBoxLayout, QMessageBox,
 from .. import __version__, updater
 from ..jobs import Job, call, submit
 from ..specs import Tool
-from .widgets import SETTINGS, ToolFrame, button, human_size, label, panel, repolish, section
+from .widgets import SETTINGS, Card, ToolFrame, button, human_size, label, repolish
 
 TOOL = Tool("updates", "Updates", "App", "Check GitHub for a newer version and install it.")
 
@@ -27,52 +27,50 @@ class UpdatesPage(ToolFrame):
         self.release = None
         self.job = None
 
-        box = panel()
-        v = QVBoxLayout(box)
-        v.setContentsMargins(20, 18, 20, 18)
-        v.setSpacing(10)
-        v.addWidget(section("Version"))
-        self.current = label(f"Installed: {__version__}")
-        self.current.setStyleSheet("font-size: 15px; font-weight: 600;")
-        v.addWidget(self.current)
-        self.status = label("", "muted", wrap=True)
-        v.addWidget(self.status)
-        row = QHBoxLayout()
+        col = self.cards()
+        version = Card("update", f"Workbench {__version__}", "")
+        self.current = version.title
+        self.status = version.subtitle
+        self.status.setWordWrap(True)
         self.check_btn = button("Check for updates")
         self.install_btn = button("Download and install", primary=True)
         self.page_btn = button("Release page", flat=True)
         self.check_btn.clicked.connect(self.check)
         self.install_btn.clicked.connect(self.install)
         self.page_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.release.page if self.release else updater.RELEASES_PAGE)))
-        row.addWidget(self.check_btn)
-        row.addWidget(self.install_btn)
-        row.addStretch()
-        row.addWidget(self.page_btn)
-        v.addLayout(row)
+        version.add_right(self.page_btn)
+        version.add_right(self.check_btn)
+        version.add_right(self.install_btn)
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.hide()
-        v.addWidget(self.bar)
-        self.auto = QCheckBox("Check for updates when Workbench starts (at most every 6 hours)")
+        version.body(margins=(52, 0, 16, 0)).addWidget(self.bar)
+        col.addWidget(version)
+        auto = Card("options", "Check when Workbench starts", "At most every 6 hours. The check sends nothing about you or your files.")
+        self.auto = QCheckBox()
+        self.auto.setAccessibleName("Check for updates when Workbench starts")
         self.auto.setChecked(SETTINGS.value("auto_update_check", True, type=bool))
         self.auto.toggled.connect(lambda on: SETTINGS.setValue("auto_update_check", on))
-        v.addSpacing(4)
-        v.addWidget(self.auto)
-        v.addWidget(label(f"Updates come from the releases of github.com/{updater.REPO}. Before running a downloaded installer, Workbench checks its size and SHA-256 against what GitHub publishes. The check sends nothing about you or your files.", "help", wrap=True))
-        self.body.addWidget(box)
-
-        self.notes_title = section("What's new")
+        auto.add_right(self.auto)
+        col.addWidget(auto)
+        col.addWidget(label(f"Updates come from the releases of github.com/{updater.REPO}. Before running a downloaded installer, Workbench checks its size and SHA-256 against what GitHub publishes.", "help", wrap=True))
+        col.addSpacing(20)
+        self.notes_card = Card(None, "What's new")
+        self.notes_title = self.notes_card.title
+        self.notes_title.setProperty("role", "section")
         self.notes = QTextBrowser()
         self.notes.setOpenExternalLinks(True)
-        self.notes_title.hide()
-        self.notes.hide()
-        self.body.addWidget(self.notes_title)
-        self.body.addWidget(self.notes, 1)
-        self.body.addStretch(0)
+        self.notes.setMinimumHeight(320)
+        self.notes.setStyleSheet("QTextBrowser { border: none; background: transparent; }")
+        self.notes_card.body(margins=(16, 0, 16, 16)).addWidget(self.notes)
+        self.notes_card.hide()
+        col.addWidget(self.notes_card)
+        col.addStretch(1)
         self._idle()
 
     def say(self, text, role="muted"):
         self.status.setText(text)
+        self.status.setVisible(bool(text))
         self.status.setProperty("role", role)
         repolish(self.status)
 
@@ -86,15 +84,13 @@ class UpdatesPage(ToolFrame):
     def show_release(self, rel):
         self.release = rel
         if rel is None:
-            self.notes.hide()
-            self.notes_title.hide()
+            self.notes_card.hide()
         else:
             size = f" ({human_size(rel.size)})" if rel.size else ""
             self.say(f"Version {rel.version} is available{size}.", "ok")
-            self.notes_title.setText(f"WHAT'S NEW IN {rel.version}")
+            self.notes_title.setText(f"What's new in {rel.version}")
             self.notes.setMarkdown(rel.notes or "No release notes.")
-            self.notes_title.show()
-            self.notes.show()
+            self.notes_card.show()
         self._idle()
 
     def check(self):

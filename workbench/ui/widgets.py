@@ -82,9 +82,26 @@ def icon_label(name, size=20, role="text"):
     return l
 
 
-def refresh_icons(root):
-    from .icons import pixmap
+def command(text, icon_name, tip="", danger=False):
+    from .icons import icon
 
+    b = button(text, flat=True, tip=tip)
+    b.setProperty("cmd_icon", icon_name)
+    b.setProperty("cmd_role", "danger" if danger else "text")
+    b.setIcon(icon(icon_name, theme.T["danger" if danger else "text"]))
+    b.setIconSize(QSize(16, 16))
+    if danger:
+        b.setProperty("danger", True)
+    return b
+
+
+def refresh_icons(root):
+    from .icons import icon, pixmap
+
+    for b in root.findChildren(QPushButton):
+        name = b.property("cmd_icon")
+        if name:
+            b.setIcon(icon(name, theme.T[b.property("cmd_role") or "text"]))
     for l in root.findChildren(QLabel):
         name = l.property("icon")
         if name:
@@ -399,6 +416,9 @@ class FileList(QWidget):
         self.clear_btn.clicked.connect(self.clear)
         for b in (self.add_btn, self.rm_btn, self.clear_btn):
             top.addWidget(b)
+        if not multiple:
+            self.add_btn.setText("Choose another")
+            self.clear_btn.hide()
         v.addLayout(top)
         self.list = _List()
         self.list.setFixedHeight(self.ROW_H + 2)
@@ -550,6 +570,8 @@ class PasswordField(QWidget):
 
 
 class OptionsForm(QWidget):
+    changed = Signal()
+
     def __init__(self, options):
         super().__init__()
         self.opts = options
@@ -569,6 +591,8 @@ class OptionsForm(QWidget):
             self.getters[o.key] = get
             if signal is not None:
                 signal.connect(self._refresh)
+            for s in self._edits(w, signal):
+                s.connect(lambda *_: self.changed.emit())
             if o.help:
                 box = QWidget()
                 v = QVBoxLayout(box)
@@ -623,6 +647,18 @@ class OptionsForm(QWidget):
         w = QLineEdit(str(o.default or ""))
         w.setPlaceholderText(o.placeholder)
         return w, w.text, None
+
+    @staticmethod
+    def _edits(w, signal):
+        if isinstance(w, Slider):
+            return [w.s.valueChanged]
+        if isinstance(w, ColorButton):
+            return [w.changed]
+        if isinstance(w, PasswordField):
+            return [w.e.textChanged]
+        if isinstance(w, QLineEdit):
+            return [w.textChanged]
+        return [signal] if signal is not None else []
 
     def _refresh(self, *_):
         for o in self.opts:
@@ -835,11 +871,16 @@ class ToolFrame(QWidget):
     back = Signal()
     category = Signal(str)
     MAX_WIDTH = 1000
+    SIDE_COLUMN = 520
+    SPLIT_MIN = 860
+    NARROW_SIDE_H = 440
 
     def __init__(self, tool):
         super().__init__()
         self.tool = tool
         self.drop_target = None
+        self.side = None
+        self.side_wide = None
         self.setObjectName("Page")
         self.setAcceptDrops(True)
         outer = QVBoxLayout(self)
@@ -865,7 +906,7 @@ class ToolFrame(QWidget):
         self.body.setSpacing(14)
         outer.addLayout(self.body, 1)
 
-    def cards(self, spacing=4):
+    def cards(self, spacing=4, side=None):
         scroll = QScrollArea()
         scroll.setObjectName("PageScroll")
         scroll.setWidgetResizable(True)
@@ -883,9 +924,44 @@ class ToolFrame(QWidget):
         row.addWidget(column, 1)
         row.addStretch(0)
         scroll.setWidget(holder)
-        self.body.addWidget(scroll, 1)
         self.column = column
+        self.column_layout = v
+        if side is None:
+            self.body.addWidget(scroll, 1)
+            return v
+        column.setMaximumWidth(self.SIDE_COLUMN)
+        split = QHBoxLayout()
+        split.setSpacing(16)
+        split.addWidget(scroll, 5)
+        self.split = split
+        self.side = side
+        self.body.addLayout(split, 1)
+        self._place_side(True)
         return v
+
+    def side_slot(self):
+        return 1
+
+    def _place_side(self, wide):
+        if self.side is None or wide == self.side_wide:
+            return
+        self.side_wide = wide
+        if wide:
+            self.column_layout.removeWidget(self.side)
+            self.side.setMinimumHeight(0)
+            self.side.setMaximumHeight(16777215)
+            self.split.addWidget(self.side, 6)
+            self.column.setMaximumWidth(self.SIDE_COLUMN)
+        else:
+            self.split.removeWidget(self.side)
+            self.side.setFixedHeight(self.NARROW_SIDE_H)
+            self.column_layout.insertWidget(self.side_slot(), self.side)
+            self.column.setMaximumWidth(self.MAX_WIDTH)
+        self.side.show()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._place_side(self.width() >= self.SPLIT_MIN)
 
     def dragEnterEvent(self, e):
         if self.drop_target is not None and e.mimeData().hasUrls():

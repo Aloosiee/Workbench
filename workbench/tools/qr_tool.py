@@ -6,11 +6,11 @@ from urllib.parse import quote
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox,
+    QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from ..ui.widgets import SETTINGS, ColorButton, ToolFrame, button, label, panel, repolish, section
+from ..ui.widgets import SETTINGS, Card, ColorButton, ToolFrame, button, label, repolish
 
 
 def _esc(s):
@@ -51,24 +51,26 @@ class QrPage(ToolFrame):
         self.timer = QTimer(self, singleShot=True, interval=60)
         self.timer.timeout.connect(self.render)
         row = QHBoxLayout()
-        row.setSpacing(18)
-        left = panel()
-        left.setFixedWidth(400)
-        lv = QVBoxLayout(left)
-        lv.setContentsMargins(18, 18, 18, 18)
-        lv.setSpacing(10)
-        lv.addWidget(section("Content"))
+        row.setSpacing(16)
+        holder = QWidget()
+        holder.setObjectName("PageBody")
+        cards = QVBoxLayout(holder)
+        cards.setContentsMargins(0, 0, 8, 0)
+        cards.setSpacing(4)
+        content = Card("QR", "Content")
         self.kind = QComboBox()
         self.kind.addItems(self.KINDS)
-        lv.addWidget(self.kind)
+        self.kind.setMinimumWidth(170)
+        content.add_right(self.kind)
+        lv = content.body(margins=(16, 0, 16, 16), spacing=10)
         self.forms = QStackedWidget()
         self.fields = {}
         self._build_forms()
         lv.addWidget(self.forms)
         self.kind.currentIndexChanged.connect(self._kind)
         self._kind(0)
-        lv.addSpacing(4)
-        lv.addWidget(section("Style"))
+        cards.addWidget(content)
+        style_card = Card("options", "Style")
         style = QFormLayout()
         style.setVerticalSpacing(8)
         self.ec = QComboBox()
@@ -90,11 +92,22 @@ class QrPage(ToolFrame):
         style.addRow("Quiet zone", self.border)
         style.addRow("Foreground", self.dark)
         style.addRow("Background", self.light)
-        lv.addLayout(style)
-        lv.addStretch(1)
+        style_card.body(margins=(16, 0, 16, 16)).addLayout(style)
+        cards.addWidget(style_card)
+        cards.addStretch(1)
+        left = QScrollArea()
+        left.setObjectName("PageScroll")
+        left.setWidgetResizable(True)
+        left.setFrameShape(QFrame.NoFrame)
+        left.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        left.setFixedWidth(440)
+        left.setWidget(holder)
         row.addWidget(left)
 
-        right = QVBoxLayout()
+        preview_card = QFrame()
+        preview_card.setObjectName("Card")
+        right = QVBoxLayout(preview_card)
+        right.setContentsMargins(16, 16, 16, 16)
         right.setSpacing(10)
         self.preview = QLabel()
         self.preview.setAlignment(Qt.AlignCenter)
@@ -115,7 +128,7 @@ class QrPage(ToolFrame):
             btns.addWidget(b)
         btns.addStretch()
         right.addLayout(btns)
-        row.addLayout(right, 1)
+        row.addWidget(preview_card, 1)
         self.body.addLayout(row, 1)
 
         for w in (self.ec, self.size, self.border):

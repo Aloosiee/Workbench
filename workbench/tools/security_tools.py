@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from ..jobs import Job, submit
 from ..ui import theme
-from ..ui.widgets import FileList, ToolFrame, button, label, panel, repolish, section
+from ..ui.widgets import Card, FileList, FlowLayout, ToolFrame, button, label, repolish
 
 
 def copy_secret(text, status_label=None, clear_after=45):
@@ -66,11 +66,12 @@ class Generator(QWidget):
         meter.addStretch()
         meter.addWidget(self.note)
         v.addLayout(meter)
-        box = panel()
-        bl = QFormLayout(box)
-        bl.setContentsMargins(18, 16, 18, 16)
+        box = Card("options", "Options")
+        bl = QFormLayout()
         bl.setVerticalSpacing(10)
+        box.body(margins=(52, 0, 16, 16)).addLayout(bl)
         build_options(bl, self.refresh)
+        v.addSpacing(8)
         v.addWidget(box)
         v.addStretch(1)
 
@@ -106,8 +107,10 @@ class PasswordPage(ToolFrame):
         tabs.addTab(self.pp, "Passphrase")
         tabs.addTab(self.key, "Secret key / UUID")
         self.tabs = tabs
-        self.body.addWidget(tabs, 1)
-        self.body.addWidget(label("Generated with the operating system's secure random source in the Rust core. Nothing is stored or sent anywhere.", "help"))
+        col = self.cards()
+        col.addWidget(tabs)
+        col.addWidget(label("Generated with the operating system's secure random source in the Rust core. Nothing is stored or sent anywhere.", "help", wrap=True))
+        col.addStretch(1)
         for g in (self.pw, self.pp, self.key):
             g.refresh()
         from PySide6.QtGui import QKeySequence, QShortcut
@@ -236,8 +239,11 @@ class HashPage(ToolFrame):
         import wb_core
 
         self.core = wb_core
+        col = self.cards()
+        algos = Card("Security", "Algorithms")
         top = QHBoxLayout()
-        top.addWidget(label("Algorithms", "muted"))
+        top.setSpacing(16)
+        algos.body(spacing=8).addLayout(top)
         self.algos = {}
         for key, name in ALGOS:
             c = QCheckBox(name)
@@ -246,7 +252,8 @@ class HashPage(ToolFrame):
             self.algos[key] = c
             top.addWidget(c)
         top.addStretch()
-        self.body.addLayout(top)
+        col.addWidget(algos)
+        verify = Card("search", "Verify", "Paste the hash you expect. Matching results are highlighted.")
         cmp_row = QHBoxLayout()
         self.compare = QLineEdit()
         self.compare.setProperty("mono", True)
@@ -255,7 +262,9 @@ class HashPage(ToolFrame):
         self.match = label("")
         cmp_row.addWidget(self.compare, 1)
         cmp_row.addWidget(self.match)
-        self.body.addLayout(cmp_row)
+        verify.body(spacing=8).addLayout(cmp_row)
+        col.addWidget(verify)
+        col.addSpacing(16)
 
         tabs = QTabWidget()
         tabs.setDocumentMode(True)
@@ -278,7 +287,7 @@ class HashPage(ToolFrame):
         fv.setContentsMargins(0, 12, 0, 0)
         fv.setSpacing(10)
         self.files = FileList([], multiple=True, noun="files")
-        self.files.setMaximumHeight(200)
+        self.drop_target = self.files
         self.files.changed.connect(lambda f: self.hash_btn.setEnabled(bool(f)))
         fv.addWidget(self.files)
         row = QHBoxLayout()
@@ -297,8 +306,11 @@ class HashPage(ToolFrame):
         self.file_out = self._table(file_col=True)
         fv.addWidget(self.file_out, 1)
         tabs.addTab(fw, "Files")
-        self.body.addWidget(tabs, 1)
-        self.body.addWidget(label("Double-click a hash to copy it.", "help"))
+        tabs.setMinimumHeight(480)
+        self.files.changed.connect(lambda f: f and tabs.setCurrentIndex(1))
+        col.addWidget(tabs)
+        col.addWidget(label("Double-click a hash to copy it.", "help"))
+        col.addStretch(1)
         self._update_text()
 
     def _table(self, file_col=False):
@@ -404,7 +416,11 @@ class RedactPage(ToolFrame):
         from ..engines import redact
 
         self.engine = redact
-        opts = QHBoxLayout()
+        find = Card("Security", "What to redact")
+        fb = find.body(spacing=10)
+        flow_holder = QWidget()
+        opts = FlowLayout(flow_holder, spacing=16)
+        fb.addWidget(flow_holder)
         self.kinds = {}
         for k in redact.PATTERNS:
             c = QCheckBox(k)
@@ -412,8 +428,6 @@ class RedactPage(ToolFrame):
             c.toggled.connect(self.schedule)
             self.kinds[k] = c
             opts.addWidget(c)
-        opts.addStretch()
-        self.body.addLayout(opts)
         row = QHBoxLayout()
         self.terms = QLineEdit()
         self.terms.setPlaceholderText("Also redact these words or names, comma separated")
@@ -424,7 +438,8 @@ class RedactPage(ToolFrame):
         self.style_box.currentIndexChanged.connect(self.schedule)
         row.addWidget(self.terms, 1)
         row.addWidget(self.style_box)
-        self.body.addLayout(row)
+        fb.addLayout(row)
+        self.body.addWidget(find)
         sp = QSplitter(Qt.Horizontal)
         self.src = QPlainTextEdit()
         self.src.setPlaceholderText("Paste text to redact…")

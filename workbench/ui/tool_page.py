@@ -4,7 +4,15 @@ from PySide6.QtGui import QKeySequence, QShortcut
 
 from ..jobs import Job, submit
 from ..registry import IMG
+from .preview_pane import PreviewPane
 from .widgets import Card, FileList, OptionsForm, OutputChooser, Results, RunBox, ToolFrame
+
+
+NO_PREVIEW = {"pdf-office"}
+
+
+def has_preview(tool):
+    return tool.category in ("PDF", "Images", "Media") and tool.id not in NO_PREVIEW
 
 
 class ToolPage(ToolFrame):
@@ -23,9 +31,13 @@ class ToolPage(ToolFrame):
         self.files = FileList(spec.accepts, spec.multiple, spec.reorderable, noun, icon=icon)
         self.files.changed.connect(self._files_changed)
         self.drop_target = self.files
-        col = self.cards()
-        col.addWidget(self.files)
+        self.preview = PreviewPane(tool.id) if has_preview(tool) else None
+        col = self.cards(side=self.preview)
+        col.insertWidget(0, self.files)
         self.form = OptionsForm(spec.options)
+        if self.preview:
+            self.form.changed.connect(lambda: self.preview.set_options(self.form.values()))
+            self.preview.set_options(self.form.values())
         if spec.options:
             col.addSpacing(20)
             opts = Card("options", "Options")
@@ -51,6 +63,8 @@ class ToolPage(ToolFrame):
         self._files_changed([])
 
     def _files_changed(self, files):
+        if self.preview:
+            self.preview.set_files(files)
         need = self.spec.min_files
         ok = len(files) >= need
         why = "" if ok else (f"Add at least {need} files" if need > 1 else "Add a file first")

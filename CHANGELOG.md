@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 (2026-12-13)
+
+- New interface in the Windows 11 style. The side panel has search, Home, Pinned, Recent and the tool categories. Home lists every tool as a plain row; hover a row and click the pin to keep it in the side panel. Recent shows tools you used lately that aren't pinned.
+- The accent is the Windows default blue, and category colors are gone. Text uses Segoe UI Variable. Light, dark or follow Windows, as before.
+- Tool pages show where you are ("PDF › Watermark"; click the category to go back to it) and lay settings out as cards in one column. Files can be dropped anywhere on the page.
+- PDF, image and media tools have a preview pane next to the settings. It shows the result with the current settings and updates as you change them: the watermark or page number on the page, rotated pages, the pages each split file will contain, the cropped or resized image with its new size and file size, the first and last frame of a trim, stills from Extract frames, and the waveform before and after Volume or Fade. On narrow windows it moves under the file list. Office to PDF has no preview, because the PDF is made by LibreOffice.
+- Compress PDF: the Target size and Advanced tabs are replaced by a Target size card and an Image settings card that expands. Picking a preset other than "From target size", or editing a setting, switches to those settings.
+- QR keeps the code visible beside its settings. Organize PDF has a toolbar with icons. Single-file tools offer "Choose another" instead of Add and Clear.
+
 ## 0.4.0 (2026-12-08)
 
 - Stronger PDF compression, especially for scanned books such as Internet Archive downloads, which store each page as a black-and-white text layer plus color layers. A 43.6 MB, 888-page textbook that used to stop at about 35 MB now reaches about 19 MB, and 25 MB with the text still sharp. The searchable OCR text is kept.

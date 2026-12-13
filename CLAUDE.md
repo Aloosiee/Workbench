@@ -32,8 +32,8 @@ A failing test or self-test blocks the release. Keep it that way.
 ## Layout
 
 - `workbench/registry.py`: every tool. Generic tools declare a `Spec` (accepted files, options, engine function path). Custom pages declare `page=`.
-- `workbench/engines/`: Qt-free logic. An engine function is `fn(files, out_dir, ctx, **options) -> list[str]`. `test_ui.py` checks that option keys match its parameters.
-- `workbench/ui/`: theme, shared widgets (`FileList`, `OptionsForm`, `RunBox`, `Results`, `ToolFrame`), the generic `ToolPage`, the Updates page.
+- `workbench/engines/`: Qt-free logic. An engine function is `fn(files, out_dir, ctx, **options) -> list[str]`. `test_ui.py` checks that option keys match its parameters. `preview.py` renders the live result shown in tool pages' preview pane.
+- `workbench/ui/`: theme, shared widgets (`FileList`, `OptionsForm`, `RunBox`, `Results`, `ToolFrame`), the generic `ToolPage`, `PreviewPane`, the Updates page.
 - `workbench/tools/`: custom pages: Compress PDF, Organize PDF, EXIF viewer, QR, password/hash/redact, color.
 - `workbench/jobs.py` and `workbench/worker.py`: background jobs. Targets starting with `workbench.engines.pdf:` or `workbench.engines.pdf_compress:` run in a spawned worker process.
 - `workbench/engines/pdf_compress.py` and `compress_settings.py`: the compression engine and its 20-step quality ladder.

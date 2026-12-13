@@ -84,6 +84,8 @@ QCheckBox::indicator:checked {{ background: {accent}; border-color: {accent}; im
 QFrame#Card, QFrame#Panel {{ background: {surface}; border: 1px solid {border}; border-radius: 4px; }}
 QFrame#DropZone {{ background: {surface}; border: 1px solid {border}; border-radius: 4px; }}
 QFrame#DropZone[hot="true"] {{ border: 1px dashed {accent}; background: {accent_soft}; }}
+QFrame#Card > QFrame#DropZone {{ border: none; background: transparent; }}
+QFrame#Card > QFrame#DropZone[hot="true"] {{ border: 1px dashed {accent}; background: {accent_soft}; }}
 QFrame#CardSep {{ background: {border}; max-height: 1px; min-height: 1px; border: none; }}
 QFrame#ToolRow {{ background: transparent; border: 1px solid transparent; border-radius: 4px; }}
 QFrame#ToolRow:hover {{ background: {surface}; border-color: {border}; }}
@@ -118,6 +120,7 @@ QSlider::handle:horizontal:disabled {{ background: {disabled}; }}
 QTabBar::tab {{ background: transparent; border: none; padding: 8px 14px; color: {muted}; border-bottom: 2px solid transparent; }}
 QTabBar::tab:selected {{ color: {text}; border-bottom: 2px solid {accent}; font-weight: 600; }}
 QTabWidget::pane {{ border: none; }}
+QTabBar {{ qproperty-drawBase: 0; }}
 QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {border_strong}; border-radius: 3px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}

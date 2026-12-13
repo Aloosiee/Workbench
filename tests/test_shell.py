@@ -108,3 +108,86 @@ def test_theme_switch_keeps_pages_working(window):
         window._cycle_theme()
     assert window.theme_btn.text().startswith("Theme: ")
     assert window.pages.currentWidget().tool.id == "pdf-compress"
+
+
+def test_single_file_list_offers_replace_not_clear(app, tmp_path):
+    from PIL import Image
+
+    from workbench.registry import IMG
+    from workbench.ui.widgets import FileList
+
+    img = tmp_path / "a.png"
+    Image.new("RGB", (8, 8)).save(img)
+    fl = FileList(IMG, multiple=False, noun="an image")
+    fl.add([str(img)])
+    assert fl.add_btn.text() == "Choose another" and not fl.clear_btn.isVisibleTo(fl)
+    assert fl.holder.isVisibleTo(fl) and not fl.zone.isVisibleTo(fl)
+
+
+def test_hash_page_shows_files_tab_when_files_arrive(window, tmp_path):
+    f = tmp_path / "a.txt"
+    f.write_text("x")
+    window.open_tool("sec-hash")
+    page = window.pages.currentWidget()
+    assert page.drop_target is page.files
+    page.files.add([str(f)])
+    assert page.files.isVisibleTo(page) and page.hash_btn.isEnabled()
+
+
+def test_updates_status_line_appears_when_set(window):
+    window.open_updates()
+    page = window.pages.currentWidget()
+    page.say("")
+    assert not page.status.isVisibleTo(page)
+    page.say("Checking GitHub…")
+    assert page.status.isVisibleTo(page)
+
+
+def wait_render(app, pane, timeout=10000):
+    from PySide6.QtTest import QTest
+
+    done = []
+    pane.rendered.connect(lambda: done.append(1))
+    waited = 0
+    while not done and waited < timeout:
+        QTest.qWait(20)
+        waited += 20
+    assert done, "preview did not render"
+
+
+def test_preview_follows_files_and_options(app, window, tmp_path):
+    from tests.test_engines import make_pdf
+
+    pdf_path = make_pdf(tmp_path / "doc.pdf", pages=3)
+    window.open_tool("pdf-rotate")
+    page = window.pages.currentWidget()
+    pane = page.preview
+    assert pane is not None and pane.isVisibleTo(page)
+    assert "Add a file" in pane.note.text()
+    page.files.add([pdf_path])
+    wait_render(app, pane)
+    assert pane.shot.isVisibleTo(pane) and pane.page_label.text() == "1 / 3"
+    pane.next.click()
+    wait_render(app, pane)
+    assert pane.page_label.text() == "2 / 3"
+    pages_box = page.form.rows["pages"][1]
+    pages_box.setText("1")
+    wait_render(app, pane)
+    assert "isn't in the selection" in pane.note.text()
+
+
+def test_preview_moves_into_column_on_narrow_windows(app, window):
+    window.open_tool("img-resize")
+    page = window.pages.currentWidget()
+    window.resize(1400, 800)
+    app.processEvents()
+    assert page.side_wide is True and page.preview.parent() is not page.column
+    window.resize(900, 700)
+    app.processEvents()
+    assert page.side_wide is False and page.preview.parent() is page.column
+    assert page.column_layout.indexOf(page.preview) == 1
+
+
+def test_office_to_pdf_has_no_preview(window):
+    window.open_tool("pdf-office")
+    assert window.pages.currentWidget().preview is None

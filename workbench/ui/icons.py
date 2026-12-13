@@ -22,6 +22,14 @@ PATHS = {
     "target": "M10 3v9 M6.5 8.5L10 12l3.5-3.5 M4 16.5h12",
     "sliders": "M4 5h12 M4 10h12 M4 15h12 M7 3.5v3 M13 8.5v3 M9 13.5v3",
     "folder": "M2.5 5.5h5l1.5 1.5h8.5v9h-15z",
+    "open": "M2.5 5.5h5l1.5 1.5h8.5v9h-15z M10 9.5v5 M7.5 12l2.5-2.5 2.5 2.5",
+    "rotate_left": "M4.5 10a5.5 5.5 0 1 0 1.6-3.9 M4 3.5v3h3",
+    "rotate_right": "M15.5 10a5.5 5.5 0 1 1-1.6-3.9 M16 3.5v3h-3",
+    "duplicate": "M7 7h10v10H7z M4 13V4h9",
+    "reverse": "M6 16V4 M3 7l3-3 3 3 M14 4v12 M11 13l3 3 3-3",
+    "delete": "M4 5.5h12 M8 5.5v-2h4v2 M5.5 5.5l1 11h7l1-11",
+    "reset": "M4 4v4h4 M4.5 8a6 6 0 1 1-.5 3",
+    "save": "M4 3h10l3 3v11H4z M7 3v4h6V3 M7 17v-5h7v5",
     "options": "M3 5.5h14 M3 10h14 M3 14.5h9",
 }
 

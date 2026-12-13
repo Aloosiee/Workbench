@@ -4,11 +4,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QPixmap, QShortcut, QTransform
-from PySide6.QtWidgets import QAbstractItemView, QFileDialog, QHBoxLayout, QListView, QListWidget, QListWidgetItem, QStackedLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QFileDialog, QFrame, QHBoxLayout, QListView, QListWidget, QListWidgetItem, QStackedLayout, QWidget
 
 from ..jobs import submit
 from ..ui import theme
-from ..ui.widgets import SETTINGS, DropZone, ToolFrame, button, label, open_path, repolish
+from ..ui.widgets import SETTINGS, DropZone, ToolFrame, button, command, label, open_path, repolish
 
 THUMB_W = 132
 
@@ -75,35 +75,38 @@ class OrganizePage(ToolFrame):
         self.loader = None
 
         bar = QHBoxLayout()
-        bar.setSpacing(6)
-        self.open_btn = button("Open PDF")
+        bar.setSpacing(2)
+        self.open_btn = command("Open", "open", "Ctrl+O")
         self.open_btn.clicked.connect(self.browse)
         self.name = label("", "muted")
-        bar.addWidget(self.open_btn)
-        bar.addWidget(self.name, 1)
-        self.rl = button("Rotate left", tip="Ctrl+L")
-        self.rr = button("Rotate right", tip="Ctrl+R")
-        self.dup = button("Duplicate")
-        self.rev = button("Reverse order")
-        self.dl = button("Delete", danger=True, tip="Delete key")
-        self.reset = button("Reset", flat=True)
+        self.rl = command("Rotate left", "rotate_left", "Ctrl+L")
+        self.rr = command("Rotate right", "rotate_right", "Ctrl+R")
+        self.dup = command("Duplicate", "duplicate")
+        self.rev = command("Reverse", "reverse")
+        self.dl = command("Delete", "delete", "Delete key", danger=True)
+        self.reset = command("Reset", "reset", "Undo all changes")
         self.rl.clicked.connect(lambda: self.rotate(-90))
         self.rr.clicked.connect(lambda: self.rotate(90))
         self.dup.clicked.connect(self.duplicate)
         self.rev.clicked.connect(self.reverse)
         self.dl.clicked.connect(self.delete)
         self.reset.clicked.connect(lambda: self.load(self.path))
-        for b in (self.reset, self.rl, self.rr, self.dup, self.rev, self.dl):
+        bar.addWidget(self.open_btn)
+        bar.addSpacing(6)
+        for b in (self.rl, self.rr, self.dup, self.rev, self.dl, self.reset):
             bar.addWidget(b)
-        bar.addSpacing(10)
-        self.save_btn = button("Save PDF", primary=True)
+        bar.addSpacing(12)
+        bar.addWidget(self.name, 1)
+        bar.addSpacing(12)
+        self.save_btn = button("Save PDF", primary=True, tip="Ctrl+S")
         self.save_btn.clicked.connect(self.save)
         bar.addWidget(self.save_btn)
         self.body.addLayout(bar)
 
-        holder = QWidget()
+        holder = QFrame()
+        holder.setObjectName("Card")
         self.stack = QStackedLayout(holder)
-        self.zone = DropZone("Drop a PDF here", "Pages show up as thumbnails. Drag them into a new order, select several with Ctrl or Shift, then rotate or delete.")
+        self.zone = DropZone("Open a PDF", "Pages show up as thumbnails. Drag them into a new order, select several with Ctrl or Shift, then rotate or delete.")
         self.zone.clicked.connect(self.browse)
         self.thumbs = Thumbs()
         self.stack.addWidget(self.zone)
