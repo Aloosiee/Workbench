@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 (2026-12-13)
+
+- Fixed: on PDF, image and media tools, the settings next to the preview were cut off at the default window size, hiding the Clear button, part of the Save to box and the main button.
+- Fixed: buttons such as Sort A–Z and Add files could be squeezed until their text was cut off, and the QR text box could shrink to one line.
+- Fixed: Updates and Theme now line up with the other side panel entries, and table headers in Hash and EXIF viewer line up with their columns.
+- In narrow windows, the QR preview moves under the Content card, Organize PDF's toolbar shows icons only (names are in the tooltips), and the Hash algorithm checkboxes wrap.
+- The preview no longer shows an empty file picker before a file is added, page thumbnails have a border so white pages stay visible, and the Color page's Pick button keeps its label.
 ## 0.5.1 (2026-12-13)
 
 - Fixed: 0.5.0 closed with an error ("name 'QTimer' is not defined") as soon as it started. Each release is now checked by launching the packaged app and waiting for its window. 0.5.0 can't open, so its in-app updater can't install this fix: download WorkbenchSetup-0.5.1.exe from the releases page and run it.
